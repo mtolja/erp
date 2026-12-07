@@ -60,9 +60,11 @@ describe('sending issued invoices through MER (mock)', () => {
     expect(d.mer).toMatchObject({ state: 'sent', merStatus: 'Sent' });
     expect(d.mer.electronicId).toMatch(/^\d+$/);
     expect(d.calls.map((c: { operation: string }) => c.operation)).toEqual(['send']);
-    // The foreign customer goes to email (handled by the email module), not to MER.
-    const jobs = (await operator.get('/api/delivery/outbox?state=pending').expect(200)).body.map((j: { topic: string }) => j.topic);
-    expect(jobs).toEqual(expect.arrayContaining(['email.send', 'mer.status']));
+    // The foreign customer goes to email (email module), not to MER.
+    const done = (await operator.get('/api/delivery/outbox?state=done').expect(200)).body.map((j: { topic: string }) => j.topic);
+    expect(done).toEqual(expect.arrayContaining(['email.send', 'mer.send']));
+    const pending = (await operator.get('/api/delivery/outbox?state=pending').expect(200)).body.map((j: { topic: string }) => j.topic);
+    expect(pending).toEqual(['mer.status']);
     expect(mer.documents()).toHaveLength(1);
     // The XML sent is the stored e-invoice.
     const [doc] = await ownerQuery(`SELECT ubl_sha256 FROM mer_document WHERE invoice_id = $1`, [nov]);

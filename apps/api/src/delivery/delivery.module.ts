@@ -3,6 +3,11 @@ import { DocumentsModule } from '../documents/documents.module.js';
 import { APP_CONFIG, type AppConfig } from '../infra/config/config.js';
 import { DeliveryController } from './delivery.controller.js';
 import { DeliveryRouter } from './delivery.router.js';
+import { BOUNCE_MAILBOX, bounceMailboxFor } from './email/bounce-mailbox.js';
+import { EmailDeliveryService } from './email/email-delivery.service.js';
+import { EmailSettingsService } from './email/email-settings.service.js';
+import { EmailController } from './email/email.controller.js';
+import { MAIL_TRANSPORT, mailTransportFor } from './email/mail.transport.js';
 import { MerHttpClient } from './mer/mer-http.client.js';
 import { MerMockClient } from './mer/mer-mock.client.js';
 import { MER_CLIENT, MerService } from './mer/mer.service.js';
@@ -18,8 +23,18 @@ export function merClientFor(c: AppConfig): MerClient {
 
 @Module({
   imports: [DocumentsModule],
-  controllers: [DeliveryController],
-  providers: [{ provide: MER_CLIENT, inject: [APP_CONFIG], useFactory: merClientFor }, OutboxWorker, OutboxService, DeliveryRouter, MerService],
-  exports: [OutboxWorker, OutboxService, MerService],
+  controllers: [DeliveryController, EmailController],
+  providers: [
+    { provide: MER_CLIENT, inject: [APP_CONFIG], useFactory: merClientFor },
+    { provide: MAIL_TRANSPORT, inject: [APP_CONFIG], useFactory: mailTransportFor },
+    { provide: BOUNCE_MAILBOX, inject: [APP_CONFIG], useFactory: bounceMailboxFor },
+    OutboxWorker,
+    OutboxService,
+    DeliveryRouter,
+    MerService,
+    EmailSettingsService,
+    EmailDeliveryService,
+  ],
+  exports: [OutboxWorker, OutboxService, MerService, EmailDeliveryService],
 })
 export class DeliveryModule {}

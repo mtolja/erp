@@ -21,7 +21,9 @@ import { InvoicesPage } from './pages/runs/InvoicesPage';
 import { InvoicePreviewPage } from './pages/runs/InvoicePreviewPage';
 import { RunPage } from './pages/runs/RunPage';
 import { RunsPage } from './pages/runs/RunsPage';
+import { DeliveryPage } from './pages/delivery/DeliveryPage';
 import { MerPage } from './pages/delivery/MerPage';
+import { EmailSettingsPage } from './pages/settings/EmailSettings';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { TemplatesPage } from './pages/settings/TemplateSettings';
 import { TaxPage } from './pages/tax/TaxPage';
@@ -37,6 +39,8 @@ const SCREENS: Record<string, JSX.Element> = {
   '/tax': <TaxPage />,
   '/templates': <TemplatesPage />,
   '/mer': <MerPage />,
+  '/delivery': <DeliveryPage />,
+  '/email-settings': <EmailSettingsPage />,
 };
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });

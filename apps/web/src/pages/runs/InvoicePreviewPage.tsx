@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useAuth } from '../../auth/auth';
 import { inputStyle } from '../../components/Field';
+import { AttemptActions, attemptStateClass, attemptStateText, type DeliveryAttempt } from '../delivery/DeliveryPage';
 import { merStateClass, merStateText, type MerDocument } from '../delivery/MerPage';
 import { Link, useParams } from 'react-router';
 import { api } from '../../api/client';
@@ -123,6 +124,7 @@ function EInvoiceLink({ id }: { id: string }) {
 
 interface DeliveryView {
   mer: MerDocument | null;
+  attempts: DeliveryAttempt[];
   calls: { id: string; operation: string; httpStatus: number | null; ok: boolean; durationMs: number; error: string | null; createdAt: string }[];
 }
 
@@ -135,8 +137,10 @@ export function DeliveryPanel({ id }: { id: string }) {
   const [reason, setReason] = useState('');
   const resend = useMutation({ mutationFn: () => api.post(`/api/delivery/mer/${id}/resend`, { reason }), onSuccess: () => void qc.invalidateQueries({ queryKey: ['delivery', id] }) });
   const m = q.data?.mer;
-  if (!m) return null;
+  if (!m) return q.data?.attempts.length ? <EmailAttempts attempts={q.data.attempts} /> : null;
   return (
+    <>
+    {q.data && q.data.attempts.length > 0 && <EmailAttempts attempts={q.data.attempts} />}
     <div className="card sec">
       <h3>MER: <span className={`pill ${merStateClass(m.state)}`}>{merStateText(m.state, L)}</span></h3>
       <p>
@@ -160,6 +164,34 @@ export function DeliveryPanel({ id }: { id: string }) {
           </table>
         </details>
       )}
+    </div>
+    </>
+  );
+}
+
+/** Email and post attempts of this invoice, newest first, with the follow-up actions. */
+function EmailAttempts({ attempts }: { attempts: DeliveryAttempt[] }) {
+  const { L, lang } = useI18n();
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="card sec">
+      <h3>{L('E-pošta i pošta', 'Email and post')}</h3>
+      <table>
+        <tbody>
+          {attempts.map((a) => (
+            <Fragment key={a.id}>
+              <tr>
+                <td>{new Date(a.createdAt).toLocaleString(lang)}</td>
+                <td>{a.channel === 'email' ? L('e-pošta', 'email') : L('pošta', 'post')}</td>
+                <td><span className={`pill ${attemptStateClass(a.state)}`}>{attemptStateText(a.state, L)}</span></td>
+                <td>{a.recipients.join(', ')}{(a.bounceReason ?? a.error) && <div style={{ color: 'var(--bad)', fontSize: 13 }}>{a.bounceReason ?? a.error}</div>}{a.resolution && <div style={{ color: 'var(--mute)', fontSize: 13 }}>{a.resolution}</div>}</td>
+                <td><button className="btn" type="button" onClick={() => setOpen(open === a.id ? null : a.id)}>{open === a.id ? L('Zatvori', 'Close') : L('Detalji', 'Details')}</button></td>
+              </tr>
+              {open === a.id && <tr><td colSpan={5}><AttemptActions a={a} /></td></tr>}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

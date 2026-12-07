@@ -559,7 +559,67 @@ export interface DocumentArtifactTable {
   created_at: Generated<Date>;
 }
 
+export interface EmailSettingsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  from_address: string;
+  from_name: string;
+  reply_to: string | null;
+  bcc: string | null;
+  approval_id: string;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface EmailTemplateTable {
+  id: Generated<string>;
+  tenant_id: string;
+  kind: 'invoice';
+  language: string;
+  version: number;
+  subject: string;
+  body: string;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
+export type DeliveryState = 'queued' | 'sent' | 'delayed' | 'bounced' | 'failed' | 'to_print' | 'printed';
+
+export interface DeliveryAttemptTable {
+  id: Generated<string>;
+  tenant_id: string;
+  invoice_id: string;
+  channel: 'email' | 'post';
+  state: DeliveryState;
+  outbox_job_id: string | null;
+  recipients: JsonArrayWithDefault;
+  from_address: string | null;
+  reply_to: string | null;
+  subject: string | null;
+  body: string | null;
+  template_version: number | null;
+  attachment_sha256: string | null;
+  message_id: string | null;
+  provider_response: string | null;
+  error: string | null;
+  bounce_status: string | null;
+  bounce_reason: string | null;
+  reason: string | null;
+  requested_by: string | null;
+  sent_at: Date | null;
+  printed_at: Date | null;
+  printed_by: string | null;
+  resolved_at: Date | null;
+  resolved_by: string | null;
+  resolution: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface DB {
+  email_settings: EmailSettingsTable;
+  email_template: EmailTemplateTable;
+  delivery_attempt: DeliveryAttemptTable;
   mer_document: MerDocumentTable;
   provider_call: ProviderCallTable;
   mer_reconciliation: MerReconciliationTable;

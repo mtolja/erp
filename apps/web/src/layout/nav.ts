@@ -38,6 +38,7 @@ export const NAV: NavGroup[] = [
     items: [
       { path: '/settings', hr: 'Postavke', en: 'Settings' },
       { path: '/templates', hr: 'Predlošci dokumenata', en: 'Document templates' },
+      { path: '/email-settings', hr: 'E-pošta', en: 'Email' },
     ],
   },
 ];
