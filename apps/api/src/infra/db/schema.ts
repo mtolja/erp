@@ -273,7 +273,74 @@ export interface TaxRuleSetTable {
   created_at: Generated<Date>;
 }
 
+export interface ContractTable {
+  id: Generated<string>;
+  tenant_id: string;
+  customer_id: string;
+  billing_account_id: string;
+  number: string;
+  title: Generated<string>;
+  currency: Generated<string>;
+  start_date: string;
+  end_date: string | null;
+  billing_frequency: Generated<'month' | 'quarter' | 'year'>;
+  proration: Generated<'daily' | 'none'>;
+  po_number: string | null;
+  po_valid_to: string | null;
+  status: Generated<'draft' | 'active' | 'ended'>;
+  approval_id: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface ContractLineTable {
+  id: Generated<string>;
+  tenant_id: string;
+  contract_id: string;
+  item_id: string;
+  quantity: string;
+  unit_price: string | null;
+  discount_percent: string | null;
+  start_date: string;
+  end_date: string | null;
+  note: Generated<string>;
+  billed_through: string | null;
+  replaces_line_id: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface OneTimeChargeTable {
+  id: Generated<string>;
+  tenant_id: string;
+  contract_id: string;
+  item_id: string;
+  quantity: string;
+  unit_price: string | null;
+  discount_percent: string | null;
+  charge_date: string;
+  note: Generated<string>;
+  invoiced_at: Date | null;
+  created_at: Generated<Date>;
+}
+
+export interface ContractDiscountTable {
+  id: Generated<string>;
+  tenant_id: string;
+  contract_id: string;
+  kind: 'percent' | 'fixed';
+  value: string;
+  applies_to: Generated<'all' | 'licences' | 'services'>;
+  valid_from: string;
+  valid_to: string | null;
+  label: string;
+  created_at: Generated<Date>;
+}
+
 export interface DB {
+  contract: ContractTable;
+  contract_line: ContractLineTable;
+  one_time_charge: OneTimeChargeTable;
+  contract_discount: ContractDiscountTable;
   tax_rule_set: TaxRuleSetTable;
   seller_bank_account: SellerBankAccountTable;
   customer: CustomerTable;

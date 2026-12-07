@@ -3,3 +3,4 @@ export * from './common/dates.js';
 export * from './catalog/index.js';
 export * from './parties/index.js';
 export * from './tax/index.js';
+export * from './contracts/index.js';

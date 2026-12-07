@@ -8,8 +8,9 @@ import { ErrorNote } from '../../components/ErrorNote';
 import { Field, inputStyle } from '../../components/Field';
 import { useI18n } from '../../i18n/i18n';
 import { readinessText, routeLabel, splitLabel, type CustomerDetail, type SellerBankAccount } from './types';
+import { CustomerContracts } from '../contracts/CustomerContracts';
 
-type Tab = 'overview' | 'contacts' | 'billing' | 'history';
+type Tab = 'overview' | 'contacts' | 'billing' | 'contracts' | 'history';
 
 export function CustomerPage() {
   const { id = '' } = useParams();
@@ -41,15 +42,16 @@ export function CustomerPage() {
         <div className="note info">{L('Čeka odobrenje', 'Waiting for approval')}: {c.pendingApprovals.map((p) => p.kind).join(', ')} — <Link to="/approvals">{L('Odobrenja', 'Approvals')}</Link></div>
       )}
       <div className="tabs" role="tablist">
-        {(['overview', 'contacts', 'billing', 'history'] as Tab[]).map((t) => (
+        {(['overview', 'contacts', 'billing', 'contracts', 'history'] as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {{ overview: L('Podaci', 'Details'), contacts: L('Kontakti', 'Contacts'), billing: L('Naplata', 'Billing'), history: L('Povijest', 'History') }[t]}
+            {{ overview: L('Podaci', 'Details'), contacts: L('Kontakti', 'Contacts'), billing: L('Naplata', 'Billing'), contracts: L('Ugovori', 'Contracts'), history: L('Povijest', 'History') }[t]}
           </button>
         ))}
       </div>
       {tab === 'overview' && <DetailsForm c={c} />}
       {tab === 'contacts' && <Contacts c={c} />}
       {tab === 'billing' && <Billing c={c} />}
+      {tab === 'contracts' && <CustomerContracts c={c} />}
       {tab === 'history' && <AuditHistory entityType="customer" entityId={c.id} />}
     </>
   );
