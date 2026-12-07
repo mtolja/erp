@@ -9,6 +9,7 @@ export interface InvoiceSummary {
   groupId: string;
   kind: 'combined' | 'licences' | 'services';
   status: string;
+  number?: string | null;
   customerId: string;
   customerName: string;
   contractNumber: string | null;
@@ -44,6 +45,10 @@ export interface InvoiceDetail {
   contractId: string | null;
   contractNumber: string | null;
   poNumber: string | null;
+  number: string | null;
+  paymentReference: { model: string; reference: string } | null;
+  issuedAt: string | null;
+  snapshotHash: string | null;
   currency: string;
   language: string;
   invoiceDate: string;
@@ -85,4 +90,19 @@ export function kindText(kind: string, L: (hr: string, en: string) => string): s
 
 export function runStatusText(status: string, L: (hr: string, en: string) => string): string {
   return { calculated: L('pregled', 'preview'), pending_approval: L('čeka odobrenje', 'awaiting approval'), finalized: L('izdano', 'finalized'), cancelled: L('otkazano', 'cancelled') }[status] ?? status;
+}
+
+export interface IssuedInvoice {
+  id: string;
+  number: string;
+  kind: InvoiceSummary['kind'];
+  documentType: string;
+  invoiceDate: string;
+  dueDate: string;
+  customerId: string;
+  customerName: string;
+  currency: string;
+  grandTotal: string;
+  paymentReference: string | null;
+  groupId: string;
 }

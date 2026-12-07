@@ -6,6 +6,7 @@ import { ErrorNote } from '../../components/ErrorNote';
 import { Field, inputStyle } from '../../components/Field';
 import { useI18n } from '../../i18n/i18n';
 import type { SellerBankAccount } from '../customers/types';
+import { NumberingSettings } from './NumberingSettings';
 
 /** Settings: our receiving bank accounts (more settings arrive with later modules). */
 export function SettingsPage() {
@@ -45,6 +46,7 @@ export function SettingsPage() {
           <button className="btn p" type="submit">{L('Pošalji na odobrenje', 'Send for approval')}</button>
         </form>
       )}
+      <NumberingSettings />
     </>
   );
 }

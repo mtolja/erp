@@ -21,7 +21,7 @@ export function InvoicePreviewPage() {
       {inv.runId && <p><Link to={`/runs/${inv.runId}`}>← {L('Obračun', 'Run')}</Link></p>}
       <div className="head">
         <div>
-          <h1>{inv.status === 'preview' ? L('Pregled računa', 'Invoice preview') : L('Račun', 'Invoice')}: <Link to={`/customers/${inv.customerId}`}>{inv.customerName}</Link></h1>
+          <h1>{inv.status === 'preview' ? L('Pregled računa', 'Invoice preview') : `${L('Račun', 'Invoice')} ${inv.number}`}: <Link to={`/customers/${inv.customerId}`}>{inv.customerName}</Link></h1>
           <p>
             {inv.kind !== 'combined' && <>{kindText(inv.kind, L)} · </>}
             {L('jezik', 'language')} {inv.language.toUpperCase()} · {inv.currency} · {L('razdoblje', 'period')} {inv.servicePeriod.start} – {inv.servicePeriod.end} · {L('dospijeće', 'due')} {inv.dueDate}
@@ -29,6 +29,11 @@ export function InvoicePreviewPage() {
           </p>
         </div>
       </div>
+      {inv.status === 'issued' && (
+        <div className="note ok">
+          {L('Izdano', 'Issued')} {inv.issuedAt && new Date(inv.issuedAt).toLocaleString(lang)} · {L('poziv na broj', 'payment reference')} <strong>{inv.paymentReference?.model} {inv.paymentReference?.reference}</strong> · {L('sadržaj zaključan', 'content locked')} (SHA-256 <code title={inv.snapshotHash ?? ''}>{inv.snapshotHash?.slice(0, 12)}…</code>)
+        </div>
+      )}
       {inv.status === 'preview' && <div className="note info">{L('Linije su generirane i zaključane. Za ispravak promijenite izvor i ponovno izračunajte obračun.', 'Lines are generated and locked. To fix, change the source and recalculate the run.')}</div>}
       {inv.problems.length > 0 && (
         <div className={`note ${inv.problems.some((p) => p.severity === 'block') ? 'bad' : 'warn'}`}>
