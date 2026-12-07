@@ -1,0 +1,16 @@
+# Test: MER demo endpoint, real SMTP to allowed domains only. Secrets in vault.yml.
+erp_environment: test
+erp_server_name: erp-test.example.hr
+erp_tenant_id: "00000000-0000-4000-8000-000000000002"
+erp_tenant_name: "Example d.o.o."
+erp_mer_mode: demo
+erp_mail_mode: smtp
+erp_smtp_host: mail.example.hr
+erp_smtp_port: 587
+erp_mail_allowed_domains: example.hr
+erp_mail_bounce_address: bounces@example.hr
+erp_imap_host: ""          # set to read the bounce mailbox
+# SSH and HTTPS: only from these networks (office VPN, admin jump host).
+base_ssh_allowed_sources: ["198.51.100.0/24"]
+base_https_allowed_sources: ["0.0.0.0/0"]
+postgresql_backup_keep_days: 7

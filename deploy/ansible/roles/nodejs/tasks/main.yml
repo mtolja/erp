@@ -1,0 +1,19 @@
+- name: Enable the Node.js module stream {{ nodejs_stream }}
+  ansible.builtin.command: "dnf -qy module enable nodejs:{{ nodejs_stream }}"
+  register: nodejs_module
+  changed_when: "'Enabling' in nodejs_module.stdout"
+
+- name: Install Node.js
+  ansible.builtin.dnf:
+    name: nodejs
+    state: present
+
+- name: Check the Node.js version
+  ansible.builtin.command: node --version
+  register: nodejs_version
+  changed_when: false
+
+- name: Refuse an older Node.js than the application needs
+  ansible.builtin.assert:
+    that: nodejs_version.stdout is version('v22.12.0', '>=')
+    fail_msg: "Node.js {{ nodejs_version.stdout }} is installed; the ERP needs 22.12 or newer"

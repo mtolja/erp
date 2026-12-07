@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+# TYPE  DATABASE                  USER                       ADDRESS        METHOD
+local   all                       postgres                                  peer
+local   {{ postgresql_database }} {{ postgresql_owner_role }}               scram-sha-256
+local   {{ postgresql_database }} {{ postgresql_app_role }}                 scram-sha-256
+host    {{ postgresql_database }} {{ postgresql_owner_role }} 127.0.0.1/32  scram-sha-256
+host    {{ postgresql_database }} {{ postgresql_app_role }}   127.0.0.1/32  scram-sha-256
+host    {{ postgresql_database }} {{ postgresql_owner_role }} ::1/128       scram-sha-256
+host    {{ postgresql_database }} {{ postgresql_app_role }}   ::1/128       scram-sha-256
+local   replication               postgres                                  peer

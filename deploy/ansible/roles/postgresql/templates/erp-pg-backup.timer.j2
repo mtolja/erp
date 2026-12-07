@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Nightly ERP PostgreSQL base backup
+
+[Timer]
+OnCalendar={{ postgresql_backup_time }}
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

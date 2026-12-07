@@ -1,0 +1,9 @@
+# A new release on a server that is already set up (the usual deploy):
+#   ansible-playbook -i inventories/production/hosts.yml playbooks/deploy.yml -e erp_release_archive=../dist-release/erp-<v>.tar.gz
+# Runs migrations, switches the release, checks health, and goes back to the previous release if
+# the new one does not start.
+- name: Deploy an ERP release
+  hosts: erp
+  serial: 1
+  roles:
+    - erp

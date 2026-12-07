@@ -1,0 +1,7 @@
+nginx_tls_certificate_path: /etc/pki/tls/certs/erp.crt
+nginx_tls_private_key_path: /etc/pki/tls/private/erp.key
+# PEM text from the vault; empty = the files above are managed outside Ansible (e.g. certbot).
+nginx_tls_certificate: "{{ vault_tls_certificate | default('') }}"
+nginx_tls_private_key: "{{ vault_tls_private_key | default('') }}"
+# Largest upload: supplier invoice documents are up to 10 MB.
+nginx_client_max_body_size: 11m

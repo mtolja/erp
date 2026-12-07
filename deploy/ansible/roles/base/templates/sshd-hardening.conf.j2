@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+Port {{ base_ssh_port }}
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+PermitEmptyPasswords no
+MaxAuthTries 3
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2
+X11Forwarding no
+AllowTcpForwarding no
+AllowAgentForwarding no
+AllowGroups {{ base_admin_group }}
+Banner /etc/issue.net
+LogLevel VERBOSE

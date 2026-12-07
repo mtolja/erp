@@ -1,0 +1,7 @@
+# CIS Level 1 server profile from the SCAP Security Guide. The scan reports; it does not change
+# anything. Findings are reviewed and either fixed in the base role or accepted in the README.
+openscap_profile: xccdf_org.ssgproject.content_profile_cis_server_l1
+openscap_datastream: "/usr/share/xml/scap/ssg/content/ssg-{{ 'rl9' if ansible_facts['distribution'] == 'Rocky' else 'rhel9' }}-ds.xml"
+openscap_report_dir: /var/log/erp-oscap
+# Where the HTML report is copied on the control node.
+openscap_fetch_dir: "{{ playbook_dir }}/../reports"

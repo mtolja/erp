@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Nightly base backup (pg_basebackup, compressed tar) plus pruning of old backups and WAL.
+# Restore steps: docs in deploy/ansible/README.md ("Restore from backup").
+set -euo pipefail
+DIR="{{ postgresql_backup_dir }}"
+STAMP="$(date +%Y%m%dT%H%M%S)"
+TARGET="$DIR/base/$STAMP"
+
+WORK="$DIR/base/.work-$STAMP"
+# Plain format first, because pg_verifybackup of PostgreSQL 16 checks plain backups only;
+# then one compressed tar per backup.
+{{ postgresql_bin_dir }}/pg_basebackup --pgdata="$WORK" --format=plain --checkpoint=fast --wal-method=none --label="erp-$STAMP"
+{{ postgresql_bin_dir }}/pg_verifybackup --no-parse-wal "$WORK" || { echo "backup verification failed: $WORK" >&2; exit 1; }
+mkdir -p "$TARGET"
+tar -C "$WORK" -czf "$TARGET/base.tar.gz" .
+cp "$WORK/backup_manifest" "$TARGET/"
+rm -rf "$WORK"
+echo "base backup ok: $TARGET ($(du -sh "$TARGET" | cut -f1))"
+
+# Keep {{ postgresql_backup_keep_days }} days of base backups, and only the WAL the oldest kept backup needs.
+find "$DIR/base" -mindepth 1 -maxdepth 1 -type d ! -name ".work-*" -mtime +{{ postgresql_backup_keep_days }} -exec rm -rf {} +
+OLDEST="$(find "$DIR/base" -mindepth 1 -maxdepth 1 -type d ! -name ".work-*" | sort | head -1)"
+if [ -n "$OLDEST" ]; then
+  find "$DIR/wal" -type f ! -newer "$OLDEST" -mtime +1 -delete
+fi
+{% if postgresql_offsite_command %}
+
+# Off-site copy
+{{ postgresql_offsite_command }}
+{% else %}
+echo "WARNING: no off-site copy configured (postgresql_offsite_command); a backup on the same server does not survive losing it" >&2
+{% endif %}

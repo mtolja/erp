@@ -1,0 +1,162 @@
+# PostgreSQL from the PGDG repository, listening on localhost only. Two roles: the schema owner
+# (migrations) and erp_app (the application, which owns nothing, so row-level security applies).
+- name: Disable the AppStream PostgreSQL module (PGDG packages are used)
+  ansible.builtin.command: dnf -qy module disable postgresql
+  register: postgresql_module
+  changed_when: "'Disabling' in postgresql_module.stdout"
+
+- name: PGDG signing key
+  ansible.builtin.rpm_key:
+    key: https://download.postgresql.org/pub/repos/yum/keys/PGDG-RPM-GPG-KEY-RHEL
+    state: present
+
+- name: PGDG repository
+  ansible.builtin.dnf:
+    name: "https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm"
+    state: present
+    disable_gpg_check: false
+
+- name: Install PostgreSQL
+  ansible.builtin.dnf:
+    name:
+      - "postgresql{{ postgresql_version }}-server"
+      - "postgresql{{ postgresql_version }}-contrib"
+      - python3-psycopg2
+    state: present
+
+- name: Initialise the cluster (checksums on)
+  ansible.builtin.command: "{{ postgresql_bin_dir }}/postgresql-{{ postgresql_version }}-setup initdb"
+  args:
+    creates: "{{ postgresql_data_dir }}/PG_VERSION"
+  environment:
+    PGSETUP_INITDB_OPTIONS: "--data-checksums --encoding=UTF8 --locale=C.UTF-8"
+
+- name: Backup directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0700"
+  loop:
+    - "{{ postgresql_backup_dir }}"
+    - "{{ postgresql_backup_dir }}/wal"
+    - "{{ postgresql_backup_dir }}/base"
+
+- name: Configuration include directory
+  ansible.builtin.file:
+    path: "{{ postgresql_data_dir }}/conf.d"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0700"
+
+- name: Server settings
+  ansible.builtin.template:
+    src: erp.conf.j2
+    dest: "{{ postgresql_data_dir }}/conf.d/erp.conf"
+    owner: postgres
+    group: postgres
+    mode: "0600"
+  notify: Restart postgresql
+
+- name: Include conf.d
+  ansible.builtin.lineinfile:
+    path: "{{ postgresql_data_dir }}/postgresql.conf"
+    line: "include_dir = 'conf.d'"
+  notify: Restart postgresql
+
+- name: Client authentication (local only, SCRAM passwords)
+  ansible.builtin.template:
+    src: pg_hba.conf.j2
+    dest: "{{ postgresql_data_dir }}/pg_hba.conf"
+    owner: postgres
+    group: postgres
+    mode: "0600"
+  notify: Reload postgresql
+
+- name: Start PostgreSQL
+  ansible.builtin.systemd_service:
+    name: "postgresql-{{ postgresql_version }}"
+    enabled: true
+    state: started
+
+- name: Apply pending restarts before creating roles
+  ansible.builtin.meta: flush_handlers
+
+- name: Roles
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_user:
+    name: "{{ item.name }}"
+    password: "{{ item.password }}"
+    role_attr_flags: NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOINHERIT
+    login_unix_socket: /run/postgresql
+  loop:
+    - { name: "{{ postgresql_owner_role }}", password: "{{ postgresql_owner_password }}" }
+    - { name: "{{ postgresql_app_role }}", password: "{{ postgresql_app_password }}" }
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Database owned by the schema owner
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_db:
+    name: "{{ postgresql_database }}"
+    owner: "{{ postgresql_owner_role }}"
+    encoding: UTF8
+    template: template0
+    login_unix_socket: /run/postgresql
+
+- name: Only the ERP roles may connect to the ERP database
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_privs:
+    login_db: "{{ postgresql_database }}"
+    type: database
+    privs: CONNECT
+    roles: PUBLIC
+    state: absent
+    login_unix_socket: /run/postgresql
+
+- name: The application may connect
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_privs:
+    login_db: "{{ postgresql_database }}"
+    type: database
+    privs: CONNECT
+    roles: "{{ postgresql_app_role }},{{ postgresql_owner_role }}"
+    login_unix_socket: /run/postgresql
+
+- name: Extensions the migrations use (created by the superuser, so the owner role needs no extra rights)
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_ext:
+    name: btree_gist
+    login_db: "{{ postgresql_database }}"
+    login_unix_socket: /run/postgresql
+
+- name: Nightly base backup script
+  ansible.builtin.template:
+    src: erp-pg-backup.sh.j2
+    dest: /usr/local/sbin/erp-pg-backup
+    mode: "0750"
+    owner: root
+    group: postgres
+
+- name: Backup service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [erp-pg-backup.service, erp-pg-backup.timer]
+  notify: Reload systemd
+
+- name: Enable the backup timer
+  ansible.builtin.systemd_service:
+    name: erp-pg-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true

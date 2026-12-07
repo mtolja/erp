@@ -1,0 +1,191 @@
+# Base hardening for every ERP server: CIS-style settings that matter for this system, without
+# tools the system does not use (no Docker, no Redis, no GUI).
+- name: Refuse to run on anything but a RHEL 9 family system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'RedHat'
+      - ansible_facts['distribution_major_version'] == '9'
+    fail_msg: >-
+      These roles are written for Rocky Linux / RHEL 9;
+      found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+
+- name: Refuse to open SSH to the whole internet
+  ansible.builtin.assert:
+    that:
+      - base_ssh_allowed_sources | length > 0
+      - "'0.0.0.0/0' not in base_ssh_allowed_sources"
+    fail_msg: "Set base_ssh_allowed_sources to the admin networks (VPN, jump host)"
+
+- name: Install base packages
+  ansible.builtin.dnf:
+    name:
+      - chrony
+      - audit
+      - firewalld
+      - dnf-automatic
+      - policycoreutils-python-utils
+      - python3-libselinux
+      - rsyslog
+      - aide
+      - tar
+      - jq
+    state: present
+
+- name: Remove packages the server does not need
+  ansible.builtin.dnf:
+    name: [telnet, rsh, ypbind, tftp, xinetd, podman, docker-ce]
+    state: absent
+
+- name: SELinux enforcing
+  ansible.posix.selinux:
+    policy: targeted
+    state: enforcing
+
+- name: Time zone
+  community.general.timezone:
+    name: "{{ base_timezone }}"
+
+- name: Chrony time servers
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony.conf
+    mode: "0644"
+  notify: Restart chronyd
+
+- name: Services that must run
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [chronyd, auditd, firewalld, rsyslog]
+
+- name: Kernel and network hardening
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-erp-hardening.conf
+    reload: true
+  loop: "{{ base_sysctl | dict2items }}"
+  vars:
+    base_sysctl:
+      net.ipv4.ip_forward: 0
+      net.ipv4.conf.all.accept_redirects: 0
+      net.ipv4.conf.default.accept_redirects: 0
+      net.ipv4.conf.all.send_redirects: 0
+      net.ipv4.conf.all.accept_source_route: 0
+      net.ipv4.conf.all.log_martians: 1
+      net.ipv4.tcp_syncookies: 1
+      net.ipv6.conf.all.accept_redirects: 0
+      net.ipv6.conf.all.accept_source_route: 0
+      kernel.kptr_restrict: 2
+      kernel.dmesg_restrict: 1
+      kernel.yama.ptrace_scope: 1
+      kernel.randomize_va_space: 2
+      fs.suid_dumpable: 0
+      fs.protected_hardlinks: 1
+      fs.protected_symlinks: 1
+
+- name: Disable unused filesystems and protocols
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/erp-hardening.conf
+    mode: "0644"
+    content: |
+      # CIS 1.1.1 / 3.4: modules this server never needs
+      install cramfs /bin/false
+      install squashfs /bin/false
+      install udf /bin/false
+      install usb-storage /bin/false
+      install dccp /bin/false
+      install sctp /bin/false
+      install rds /bin/false
+      install tipc /bin/false
+
+- name: SSH hardening
+  ansible.builtin.template:
+    src: sshd-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-erp-hardening.conf
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart sshd
+
+- name: Login banner
+  ansible.builtin.copy:
+    dest: "{{ item }}"
+    content: "{{ base_login_banner }}"
+    mode: "0644"
+  loop: [/etc/issue, /etc/issue.net]
+
+- name: Persistent journal, kept 90 days
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/erp.conf
+    mode: "0644"
+    content: |
+      [Journal]
+      Storage=persistent
+      Compress=yes
+      MaxRetentionSec=90day
+      SystemMaxUse=4G
+  notify: Restart journald
+
+- name: Audit rules for identity, privilege and ERP configuration changes
+  ansible.builtin.template:
+    src: audit.rules.j2
+    dest: /etc/audit/rules.d/50-erp.rules
+    mode: "0600"
+  notify: Load audit rules
+
+- name: Automatic security updates
+  ansible.builtin.lineinfile:
+    path: /etc/dnf/automatic.conf
+    regexp: "^{{ item.key }}\\s*="
+    line: "{{ item.key }} = {{ item.value }}"
+  loop:
+    - { key: upgrade_type, value: "{{ base_auto_update }}" }
+    - { key: apply_updates, value: "yes" }
+
+- name: Enable the automatic update timer
+  ansible.builtin.systemd_service:
+    name: dnf-automatic.timer
+    enabled: true
+    state: started
+
+# Rules are added before the open services are removed, so the running SSH session survives.
+- name: Allow SSH from admin networks only
+  ansible.posix.firewalld:
+    zone: public
+    rich_rule: "rule family=ipv4 source address={{ item }} port port={{ base_ssh_port }} protocol=tcp accept"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ base_ssh_allowed_sources }}"
+
+- name: Allow HTTPS (and HTTP, which only redirects) from the allowed networks
+  ansible.posix.firewalld:
+    zone: public
+    rich_rule: "rule family=ipv4 source address={{ item.0 }} port port={{ item.1 }} protocol=tcp accept"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ base_https_allowed_sources | product(['443', '80']) | list }}"
+
+- name: Close the services RHEL opens by default (SSH for everyone, Cockpit)
+  ansible.posix.firewalld:
+    zone: public
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: [ssh, cockpit, dhcpv6-client]
+
+- name: Initialise and activate the AIDE file integrity database once
+  ansible.builtin.shell: aide --init && cp -p /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz
+  args:
+    creates: /var/lib/aide/aide.db.gz
+
+- name: Daily AIDE check
+  ansible.builtin.copy:
+    dest: /etc/cron.d/aide
+    mode: "0644"
+    content: |
+      # Reports file changes outside package updates to the journal (tag aide)
+      30 4 * * * root /usr/sbin/aide --check 2>&1 | /usr/bin/logger -t aide

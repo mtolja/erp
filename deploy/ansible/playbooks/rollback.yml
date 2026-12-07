@@ -1,0 +1,56 @@
+# Go back to the previous release (code only; the database stays as migrated, which the previous
+# release must tolerate: migrations only add, never remove, within one release).
+#   ansible-playbook -i inventories/production/hosts.yml playbooks/rollback.yml [-e erp_rollback_to=erp-1.2.0]
+- name: Roll back the ERP release
+  hosts: erp
+  serial: 1
+  vars:
+    erp_root: /opt/erp
+  tasks:
+    - name: Releases on the server, newest first
+      ansible.builtin.shell: |
+        set -o pipefail
+        ls -1t {{ erp_root }}/releases
+      args:
+        executable: /bin/bash
+      register: rollback_releases
+      changed_when: false
+
+    - name: Release in use
+      ansible.builtin.command: readlink -f {{ erp_root }}/current
+      register: rollback_current
+      changed_when: false
+
+    - name: Choose the release to go back to
+      ansible.builtin.set_fact:
+        rollback_target: "{{ erp_rollback_to | default(rollback_candidates | first | default('')) }}"
+      vars:
+        rollback_candidates: "{{ rollback_releases.stdout_lines | reject('equalto', rollback_current.stdout | basename) | list }}"
+
+    - name: There is a release to go back to
+      ansible.builtin.assert:
+        that:
+          - rollback_target | length > 0
+          - rollback_target in rollback_releases.stdout_lines
+        fail_msg: "No other release on the server (have: {{ rollback_releases.stdout_lines | join(', ') }})"
+
+    - name: Point current at {{ rollback_target }}
+      ansible.builtin.file:
+        src: "{{ erp_root }}/releases/{{ rollback_target }}"
+        dest: "{{ erp_root }}/current"
+        state: link
+        force: true
+
+    - name: Restart
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: restarted
+      loop: [erp-api, erp-worker]
+
+    - name: Health check
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ erp_api_port | default(3000) }}/health"
+      register: rollback_health
+      retries: 20
+      delay: 3
+      until: rollback_health.status == 200

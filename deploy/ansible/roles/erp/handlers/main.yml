@@ -1,0 +1,8 @@
+# Restarts happen in the switch block of a deploy; this handler covers configuration-only changes.
+- name: Restart erp
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+    daemon_reload: true
+  loop: [erp-api, erp-worker]
+  when: erp_current is defined and erp_current.stat.exists | default(false)
