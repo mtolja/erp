@@ -162,6 +162,8 @@ function dec(v: string | null): string {
 }
 
 function safeName(s: string): string {
+  // Control characters are not allowed in ZIP entry names on Windows, so they are replaced on purpose.
+  // eslint-disable-next-line no-control-regex
   return s.normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 120) || 'datoteka';
 }
 
