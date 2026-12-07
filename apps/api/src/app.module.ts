@@ -17,7 +17,14 @@ import { ApprovalsModule } from './approvals/approvals.module.js';
         level: process.env.LOG_LEVEL ?? 'info',
         // Never log credentials or session cookies.
         redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]', 'res.headers["set-cookie"]'],
-        genReqId: (req) => (req.headers['x-correlation-id'] as string | undefined) ?? crypto.randomUUID(),
+        // One correlation ID per request: taken from a trusted proxy header if well-formed, else new.
+        // It is echoed in the response header so a user can quote it, and written on audit events.
+        genReqId: (req, res) => {
+          const incoming = req.headers['x-correlation-id'];
+          const id = typeof incoming === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(incoming) ? incoming : crypto.randomUUID();
+          res.setHeader('x-correlation-id', id);
+          return id;
+        },
       },
     }),
   ],
