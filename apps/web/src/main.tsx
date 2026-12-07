@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
+import { AuthProvider } from './auth/auth';
 import { I18nProvider } from './i18n/i18n';
 import { Shell } from './layout/Shell';
 import { NAV } from './layout/nav';
@@ -17,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
+        <AuthProvider>
         <BrowserRouter>
           <Routes>
             <Route element={<Shell />}>
@@ -26,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
             </Route>
           </Routes>
         </BrowserRouter>
+        </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>
   </StrictMode>,

@@ -12,7 +12,9 @@
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration --passWithNoTests",
     "migrate": "node dist/migrate.js",
-    "migrate:dev": "node --env-file-if-exists=.env --import @swc-node/register/esm-register src/migrate.ts"
+    "migrate:dev": "node --env-file-if-exists=.env --import @swc-node/register/esm-register src/migrate.ts",
+    "seed:dev": "node --env-file-if-exists=.env --import @swc-node/register/esm-register src/cli/seed-dev.ts",
+    "create-break-glass": "node dist/cli/create-break-glass.js"
   },
   "dependencies": {
     "@erp/domain": "workspace:*",
