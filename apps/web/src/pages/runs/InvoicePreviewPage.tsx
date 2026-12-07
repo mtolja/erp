@@ -1,0 +1,71 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router';
+import { api } from '../../api/client';
+import { ErrorNote } from '../../components/ErrorNote';
+import { formatDecimal } from '../../components/format';
+import { useI18n } from '../../i18n/i18n';
+import { kindText, type InvoiceDetail } from './types';
+
+/** One invoice: every line with its working, tax decision and KPD; lines are generated and locked. */
+export function InvoicePreviewPage() {
+  const { id = '' } = useParams();
+  const { L, lang } = useI18n();
+  const q = useQuery({ queryKey: ['invoice', id], queryFn: () => api.get<InvoiceDetail>(`/api/invoices/${id}`) });
+  if (q.error) return <ErrorNote error={q.error} />;
+  const inv = q.data;
+  if (!inv) return null;
+  const f = (v: string) => formatDecimal(v, lang);
+
+  return (
+    <>
+      {inv.runId && <p><Link to={`/runs/${inv.runId}`}>← {L('Obračun', 'Run')}</Link></p>}
+      <div className="head">
+        <div>
+          <h1>{inv.status === 'preview' ? L('Pregled računa', 'Invoice preview') : L('Račun', 'Invoice')}: <Link to={`/customers/${inv.customerId}`}>{inv.customerName}</Link></h1>
+          <p>
+            {inv.kind !== 'combined' && <>{kindText(inv.kind, L)} · </>}
+            {L('jezik', 'language')} {inv.language.toUpperCase()} · {inv.currency} · {L('razdoblje', 'period')} {inv.servicePeriod.start} – {inv.servicePeriod.end} · {L('dospijeće', 'due')} {inv.dueDate}
+            {inv.contractNumber && <> · {L('ugovor', 'contract')} {inv.contractNumber}</>}{inv.poNumber && <> · PO {inv.poNumber}</>}
+          </p>
+        </div>
+      </div>
+      {inv.status === 'preview' && <div className="note info">{L('Linije su generirane i zaključane. Za ispravak promijenite izvor i ponovno izračunajte obračun.', 'Lines are generated and locked. To fix, change the source and recalculate the run.')}</div>}
+      {inv.problems.length > 0 && (
+        <div className={`note ${inv.problems.some((p) => p.severity === 'block') ? 'bad' : 'warn'}`}>
+          <ul style={{ margin: 0 }}>{inv.problems.map((p, i) => <li key={i}>{p.severity === 'block' ? L('Blokada: ', 'Blocker: ') : ''}{p.message}</li>)}</ul>
+        </div>
+      )}
+      <div className="scroll">
+        <table>
+          <thead><tr><th>{L('Šifra', 'Code')}</th><th>{L('Opis', 'Description')}</th><th>{L('Izračun', 'Working')}</th><th className="r">{L('Neto', 'Net')}</th><th className="r">{L('Popust računa', 'Invoice discount')}</th><th>{L('Porez', 'Tax')}</th><th>KPD</th></tr></thead>
+          <tbody>
+            {inv.lines.map((l) => (
+              <tr key={l.position}>
+                <td><code>{l.itemCode}</code></td>
+                <td>{l.name}{l.note && <div style={{ color: 'var(--mute)', fontSize: 13 }}>{l.note}</div>}<div style={{ color: 'var(--mute)', fontSize: 12 }}>{l.servicePeriod.start} – {l.servicePeriod.end}</div></td>
+                <td>{l.explanation}</td>
+                <td className="r">{f(l.netAmount)}</td>
+                <td className="r">{l.invoiceDiscount !== '0.00' ? `−${f(l.invoiceDiscount)}` : '—'}</td>
+                <td title={l.taxDecision.status === 'decided' ? `${l.taxDecision.ruleId} v${l.taxDecision.ruleSetVersion}` : l.taxDecision.message}>
+                  {l.vatCategory ? `${l.vatCategory} ${f(l.vatRate ?? '0')} %` : <span className="pill bad">{L('porezni pregled', 'tax review')}</span>}
+                </td>
+                <td>{l.kpdCode ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            {inv.discounts.map((d) => <tr key={d.discountId}><td colSpan={3}>{d.label}</td><td /><td className="r">−{f(d.total)}</td><td colSpan={2} /></tr>)}
+            {inv.taxBreakdown.map((b, i) => <tr key={i}><td colSpan={3}>{L('Osnovica', 'Taxable')} {b.category} {f(b.rate)} %: {f(b.taxableAmount)}</td><td className="r">{L('PDV', 'VAT')} {f(b.taxAmount)}</td><td colSpan={3} /></tr>)}
+            <tr><td colSpan={3}><strong>{L('Ukupno', 'Total')}</strong></td><td className="r"><strong>{f(inv.grandTotal)} {inv.currency}</strong></td><td colSpan={3} /></tr>
+          </tfoot>
+        </table>
+      </div>
+      {inv.legalTexts.length > 0 && (
+        <div className="card sec">
+          <h3>{L('Tekst na računu', 'Invoice wording')}</h3>
+          {inv.legalTexts.map((t) => <p key={t.key}>{t.text}</p>)}
+        </div>
+      )}
+    </>
+  );
+}

@@ -10,7 +10,7 @@ import type { ContactInput, CreateCustomerInput, UpdateCustomerInput } from './c
 import { VIES_CLIENT, type ViesClient } from './vies.client.js';
 import type { Selectable } from 'kysely';
 
-type CustomerRow = Selectable<CustomerTable>;
+export type CustomerRow = Selectable<CustomerTable>;
 
 export interface CustomerSummary {
   id: string;
@@ -233,7 +233,8 @@ export class CustomersService {
     return r;
   }
 
-  private async readinessFor(r: CustomerRow): Promise<ReadinessProblem[]> {
+  /** Also used by the invoice run, which blocks finalization on any of these. */
+  async readinessFor(r: CustomerRow): Promise<ReadinessProblem[]> {
     const { trx } = ctx();
     const counts = await trx
       .selectNoFrom((eb) => [
