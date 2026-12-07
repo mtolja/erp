@@ -501,6 +501,7 @@ export interface ProviderCallTable {
   provider: string;
   operation: string;
   invoice_id: string | null;
+  supplier_invoice_id: ColumnType<string | null, string | null | undefined, string | null>;
   http_status: number | null;
   ok: boolean;
   duration_ms: number;
@@ -781,7 +782,113 @@ export interface UsageRecordTable {
   billed_at: Date | null;
 }
 
+export interface SupplierTable {
+  id: Generated<string>;
+  tenant_id: string;
+  name: string;
+  country: string;
+  oib: string | null;
+  vat_id: string | null;
+  tax_id: string | null;
+  street: string | null;
+  postal_code: string | null;
+  city: string | null;
+  email_domains: Generated<string[]>;
+  payment_terms_days: Generated<number>;
+  default_cost_center: string | null;
+  status: Generated<'active' | 'blocked'>;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface SupplierBankAccountTable {
+  id: Generated<string>;
+  tenant_id: string;
+  supplier_id: string;
+  iban: string;
+  verification: string;
+  approval_id: string;
+  valid_from: Generated<Date>;
+  ended_at: Date | null;
+  ended_reason: string | null;
+}
+
+export interface SupplierInvoiceTable {
+  id: Generated<string>;
+  tenant_id: string;
+  source: 'mer' | 'upload' | 'email';
+  supplier_id: string | null;
+  mer_electronic_id: ColumnType<string | null, number | string | null | undefined, number | string | null>;
+  mer_status_id: number | null;
+  mer_status_name: string | null;
+  sender_name: string | null;
+  sender_tax_id: string | null;
+  document_type: Generated<'invoice' | 'credit_note'>;
+  number: string | null;
+  issue_date: string | null;
+  due_date: string | null;
+  delivery_period: string | null;
+  currency: string | null;
+  net_total: string | null;
+  vat_total: string | null;
+  total: string | null;
+  tax_breakdown: JsonArrayWithDefault;
+  lines: JsonArrayWithDefault;
+  iban: string | null;
+  payment_reference: string | null;
+  po_reference: string | null;
+  tax_treatment: 'domestic_vat' | 'reverse_charge_eu' | 'import_non_eu' | 'no_vat' | null;
+  cost_center: string | null;
+  description: string | null;
+  state: Generated<'draft' | 'received' | 'in_approval' | 'approved' | 'rejected' | 'paid'>;
+  checks: JsonArrayWithDefault;
+  hold_reason: string | null;
+  hold_released_by: string | null;
+  hold_released_at: Date | null;
+  hold_release_note: string | null;
+  entered_by: string | null;
+  received_at: Generated<Date>;
+  approval_id: string | null;
+  approved_at: Date | null;
+  rejected_at: Date | null;
+  rejected_by: string | null;
+  rejection_reason: string | null;
+  rejection_reason_type: 'N' | 'U' | 'O' | null;
+  rejection_report: 'queued' | 'reported' | 'failed' | 'not_needed' | null;
+  rejection_report_due: string | null;
+  rejection_reported_at: Date | null;
+  rejection_report_error: string | null;
+  paid_on: string | null;
+  paid_reference: string | null;
+  paid_by: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface SupplierDocumentTable {
+  id: Generated<string>;
+  tenant_id: string;
+  supplier_invoice_id: string;
+  file_name: string;
+  media_type: string;
+  sha256: string;
+  bytes: Buffer;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface MerInboxCursorTable {
+  tenant_id: string;
+  polled_until: Date;
+  updated_at: Generated<Date>;
+}
+
 export interface DB {
+  supplier: SupplierTable;
+  supplier_bank_account: SupplierBankAccountTable;
+  supplier_invoice: SupplierInvoiceTable;
+  supplier_document: SupplierDocumentTable;
+  mer_inbox_cursor: MerInboxCursorTable;
   meter: MeterTable;
   meter_item: MeterItemTable;
   api_client: ApiClientTable;
