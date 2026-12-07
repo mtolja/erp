@@ -29,7 +29,7 @@ export async function createTestApp(
   tenantId: string,
   env: Record<string, string> = {},
   /** Replace providers, e.g. [[VIES_CLIENT, fakeVies]]. */
-  overrides: [token: symbol | string | Function, value: unknown][] = [],
+  overrides: [token: symbol | string | (abstract new (...args: never[]) => unknown), value: unknown][] = [],
 ): Promise<TestApp> {
   const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: APP_URL, TENANT_ID: tenantId, AUTH_DEV_LOGIN: 'true', ENTRA_TENANT_ID: 'dir-1', VIES_ENABLED: 'false', ...env });
   const oidc = new FakeOidc();
