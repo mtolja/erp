@@ -56,5 +56,7 @@ export async function signIn(app: INestApplication, email: string, roles: string
     put: (url: string, body?: object) => agent.put(url).set('x-csrf-token', csrf).send(body ?? {}),
     patch: (url: string, body?: object) => agent.patch(url).set('x-csrf-token', csrf).send(body ?? {}),
     delete: (url: string, body?: object) => agent.delete(url).set('x-csrf-token', csrf).send(body ?? {}),
+    /** Posts raw bytes (file uploads) with the given content type. */
+    upload: (url: string, bytes: Buffer, contentType: string, fileName = 'file') => agent.post(url).set('x-csrf-token', csrf).set('content-type', contentType).set('x-file-name', fileName).send(bytes),
   };
 }

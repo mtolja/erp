@@ -36,6 +36,7 @@ export interface CustomerDetail extends CustomerSummary {
   paymentTermsDays: number;
   receivingBankAccount: { id: string; bank: string; iban: string; label: string } | null;
   splitProfileFrom: string | null;
+  documentLayout: string | null;
   vies: { status: string; checkedAt: Date | null; reference: string | null; name: string | null };
   notes: string | null;
   billingAccounts: { id: string; code: string; name: string; status: string }[];
@@ -92,6 +93,7 @@ export class CustomersService {
       paymentTermsDays: r.payment_terms_days,
       receivingBankAccount: bank ?? null,
       splitProfileFrom: r.split_profile_from,
+      documentLayout: r.document_layout,
       vies: { status: r.vies_status, checkedAt: r.vies_checked_at, reference: r.vies_reference, name: r.vies_name },
       notes: r.notes,
       billingAccounts: accounts,

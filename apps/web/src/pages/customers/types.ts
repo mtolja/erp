@@ -22,6 +22,7 @@ export interface CustomerDetail extends CustomerSummary {
   paymentTermsDays: number;
   receivingBankAccount: { id: string; bank: string; iban: string; label: string } | null;
   splitProfileFrom: string | null;
+  documentLayout: 'classic' | 'modern' | 'compact' | null;
   vies: { status: string; checkedAt: string | null; reference: string | null; name: string | null };
   notes: string | null;
   billingAccounts: { id: string; code: string; name: string; status: string }[];

@@ -6,7 +6,7 @@ import { ctx } from '../infra/db/context.js';
 import { NumberingService } from '../numbering/numbering.service.js';
 import type { Problem } from './invoice-run.builder.js';
 import { InvoiceRunsService } from './invoice-runs.service.js';
-import { InvoicesService } from './invoices.service.js';
+import { InvoiceSnapshotBuilder } from './invoice-snapshot.builder.js';
 import { canonicalJson, snapshotHash } from './snapshot.js';
 
 export const INVOICE_RUN_FINALIZE = 'invoice_run.finalize';
@@ -15,7 +15,7 @@ export const INVOICE_RUN_FINALIZE = 'invoice_run.finalize';
 const APPROVERS = ['finance_approver', 'org_owner'];
 
 /** Changes to these records after the preview was calculated make the preview stale. */
-const SOURCE_ENTITIES = ['contract', 'customer', 'catalog_item', 'tax_rule_set', 'seller_bank_account', 'numbering_config', 'legal_entity'];
+const SOURCE_ENTITIES = ['contract', 'customer', 'catalog_item', 'tax_rule_set', 'seller_bank_account', 'numbering_config', 'legal_entity', 'document_template'];
 
 type FinalizePayload = { runId: string; billingMonth: string; calculatedAt: string; invoices: number; totals: Record<string, string> };
 
@@ -33,7 +33,7 @@ export class InvoiceRunFinalizer implements OnModuleInit {
     private readonly approvals: ApprovalsService,
     private readonly audit: AuditService,
     private readonly runs: InvoiceRunsService,
-    private readonly invoices: InvoicesService,
+    private readonly snapshots: InvoiceSnapshotBuilder,
     private readonly numbering: NumberingService,
   ) {}
 
@@ -94,7 +94,7 @@ export class InvoiceRunFinalizer implements OnModuleInit {
     const approver = c.actor.type === 'user' ? c.actor.id : null;
     for (const inv of previews) {
       const n = await this.numbering.allocate(inv.invoice_date);
-      const snapshot = await this.buildSnapshot(inv.id, n, { requestedBy: issuedBy, approvedBy: approver, approvalId: req.id });
+      const snapshot = await this.snapshots.build(inv.id, n, { requestedBy: issuedBy, approvedBy: approver, approvalId: req.id });
       await c.trx
         .updateTable('invoice')
         .set({
@@ -118,32 +118,6 @@ export class InvoiceRunFinalizer implements OnModuleInit {
     await c.trx.updateTable('invoice_run').set({ status: 'finalized', finalized_at: new Date() }).where('id', '=', run.id).execute();
     await this.audit.record({ action: 'invoice_run.finalized', entityType: 'invoice_run', entityId: run.id, after: { invoices: previews.length }, metadata: { approvalId: req.id } });
     this.log.log({ msg: 'invoice run finalized', runId: run.id, invoices: previews.length });
-  }
-
-  /**
-   * Everything a printed or e-invoice needs, frozen at issue: seller, buyer, bank account, lines,
-   * tax decisions, totals and wording. PDFs and UBL are generated from this, never from live data.
-   */
-  private async buildSnapshot(invoiceId: string, n: { number: string; referenceModel: string; reference: string; seq: number; year: number }, approval: { requestedBy: string; approvedBy: string | null; approvalId: string }) {
-    const { trx } = ctx();
-    const inv = await this.invoices.get(invoiceId);
-    const seller = await trx.selectFrom('legal_entity').selectAll().executeTakeFirstOrThrow();
-    const customer = await trx.selectFrom('customer').selectAll().where('id', '=', inv.customerId).executeTakeFirstOrThrow();
-    const bank = customer.receiving_bank_account_id ? await trx.selectFrom('seller_bank_account').select(['bank', 'iban', 'bic']).where('id', '=', customer.receiving_bank_account_id).executeTakeFirst() : undefined;
-    const account = await trx.selectFrom('billing_account').select(['code', 'name']).where('id', '=', (await trx.selectFrom('invoice').select('billing_account_id').where('id', '=', invoiceId).executeTakeFirstOrThrow()).billing_account_id).executeTakeFirstOrThrow();
-    const { problems: _p, runId: _r, status: _s, issuedAt: _i, snapshotHash: _h, ...document } = inv;
-    return {
-      schema: 'erp.invoice.snapshot/1',
-      ...document,
-      number: n.number,
-      sequence: { year: n.year, seq: n.seq },
-      paymentReference: { model: n.referenceModel, reference: n.reference },
-      seller: { name: seller.name, oib: seller.oib, vatId: seller.vat_id, street: seller.street, postalCode: seller.postal_code, city: seller.city, country: seller.country, email: seller.email },
-      sellerBankAccount: bank ?? null,
-      buyer: { number: customer.number, legalName: customer.legal_name, country: customer.country, oib: customer.oib, vatId: customer.vat_id, taxId: customer.tax_id, street: customer.street, postalCode: customer.postal_code, city: customer.city, deliveryRoute: customer.delivery_route, viesStatus: customer.vies_status, viesReference: customer.vies_reference },
-      billingAccount: account,
-      approval,
-    };
   }
 
   private async markSourcesBilled(invoiceId: string): Promise<void> {

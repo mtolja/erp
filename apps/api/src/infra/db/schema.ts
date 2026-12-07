@@ -232,6 +232,7 @@ export interface CustomerTable {
   vies_checked_at: Timestamp | null;
   vies_reference: string | null;
   vies_name: string | null;
+  document_layout: DocumentLayout | null;
   status: Generated<'active' | 'blocked'>;
   notes: string | null;
   created_at: Generated<Date>;
@@ -456,7 +457,57 @@ export interface OutboxTable {
   last_error: string | null;
 }
 
+export interface DocumentAssetTable {
+  tenant_id: string;
+  sha256: string;
+  media_type: 'image/png' | 'image/jpeg';
+  bytes: Buffer;
+  size_bytes: number;
+  file_name: Generated<string>;
+  uploaded_by: string | null;
+  created_at: Generated<Date>;
+}
+
+export type DocumentLayout = 'classic' | 'modern' | 'compact';
+
+export interface DocumentTemplateTable {
+  id: Generated<string>;
+  tenant_id: string;
+  version: number;
+  layout: DocumentLayout;
+  accent_color: string;
+  logo_sha256: string | null;
+  footer_hr: Generated<string>;
+  footer_en: Generated<string>;
+  terms_prices_hr: Generated<string>;
+  terms_prices_en: Generated<string>;
+  terms_wht_hr: Generated<string>;
+  terms_wht_en: Generated<string>;
+  show_kpd: Generated<boolean>;
+  show_contract_po: Generated<boolean>;
+  show_terms: Generated<boolean>;
+  approval_id: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface DocumentArtifactTable {
+  id: Generated<string>;
+  tenant_id: string;
+  invoice_id: string;
+  kind: 'pdf';
+  version: number;
+  media_type: string;
+  sha256: string;
+  bytes: Buffer;
+  reason: string;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
 export interface DB {
+  document_asset: DocumentAssetTable;
+  document_template: DocumentTemplateTable;
+  document_artifact: DocumentArtifactTable;
   numbering_config: NumberingConfigTable;
   document_sequence: DocumentSequenceTable;
   outbox: OutboxTable;
