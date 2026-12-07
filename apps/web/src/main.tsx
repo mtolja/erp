@@ -1,0 +1,32 @@
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/space-grotesk/700.css';
+import './styles.css';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import { I18nProvider } from './i18n/i18n';
+import { Shell } from './layout/Shell';
+import { NAV } from './layout/nav';
+import { Placeholder } from './pages/Placeholder';
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<Shell />}>
+              {NAV.flatMap((g) => g.items).map((i) => (
+                <Route key={i.path} path={i.path} element={<Placeholder hr={i.hr} en={i.en} />} />
+              ))}
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </I18nProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+);

@@ -1,0 +1,40 @@
+export interface NavItem {
+  path: string;
+  hr: string;
+  en: string;
+}
+export interface NavGroup {
+  hr: string;
+  en: string;
+  items: NavItem[];
+}
+
+/** Phase 1 navigation, following the mockups; Phase 2+ screens are added when built. */
+export const NAV: NavGroup[] = [
+  { hr: 'Pregled', en: 'Overview', items: [{ path: '/', hr: 'Nadzorna ploča', en: 'Dashboard' }] },
+  {
+    hr: 'Prodaja i naplata',
+    en: 'Order to cash',
+    items: [
+      { path: '/customers', hr: 'Kupci', en: 'Customers' },
+      { path: '/catalog', hr: 'Katalog i cjenik', en: 'Catalog and pricing' },
+      { path: '/usage', hr: 'Potrošnja', en: 'Usage' },
+      { path: '/runs', hr: 'Obračuni', en: 'Invoice runs' },
+      { path: '/invoices', hr: 'Računi', en: 'Invoices' },
+      { path: '/delivery', hr: 'Dostava', en: 'Delivery' },
+      { path: '/ar', hr: 'Potraživanja', en: 'Receivables' },
+    ],
+  },
+  { hr: 'e-Račun', en: 'e-Invoice', items: [{ path: '/mer', hr: 'MER izlaz / ulaz', en: 'MER out / in' }] },
+  { hr: 'Obveze', en: 'Payables', items: [{ path: '/ap', hr: 'Ulazni računi', en: 'Supplier invoices' }] },
+  { hr: 'Riznica', en: 'Treasury', items: [{ path: '/payments', hr: 'Plaćanja', en: 'Payments' }] },
+  { hr: 'Porezi', en: 'Tax', items: [{ path: '/tax', hr: 'Porezi', en: 'Tax' }] },
+  {
+    hr: 'Sustav',
+    en: 'System',
+    items: [
+      { path: '/settings', hr: 'Postavke', en: 'Settings' },
+      { path: '/templates', hr: 'Predlošci dokumenata', en: 'Document templates' },
+    ],
+  },
+];
