@@ -42,6 +42,32 @@ const schema = z.object({
   /** Issued by MER for this software. */
   MER_SOFTWARE_ID: z.string().optional(),
   MER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
+  /**
+   * Invoice email (spec §5.3). `log` records the message without sending (development default);
+   * `smtp` sends through the company's own mail server or a configured SMTP account.
+   */
+  MAIL_MODE: z.enum(['log', 'smtp']).default('log'),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  /** true = TLS from the start (port 465); false = STARTTLS, which is then required. */
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  /** Domains From/Reply-To may use: the ones with SPF, DKIM and DMARC set up, comma separated. */
+  MAIL_ALLOWED_DOMAINS: z
+    .string()
+    .default('example.hr')
+    .transform((v) => v.split(',').map((d) => d.trim().toLowerCase()).filter(Boolean)),
+  /** Envelope sender for bounces, e.g. bounces@example.hr; each message gets bounces+<attempt>@... */
+  MAIL_BOUNCE_ADDRESS: z.string().email().optional(),
+  /** The bounce mailbox, read over IMAP to find undelivered invoices. Optional. */
+  IMAP_HOST: z.string().optional(),
+  IMAP_PORT: z.coerce.number().int().min(1).max(65535).default(993),
+  IMAP_USER: z.string().optional(),
+  IMAP_PASSWORD: z.string().optional(),
   /** How often the worker looks for due outbox work, in milliseconds. */
   WORKER_POLL_MS: z.coerce.number().int().min(200).max(60_000).default(2000),
 });
@@ -63,7 +89,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (!c.TENANT_ID) throw new Error('Invalid configuration: TENANT_ID is required in production');
     if (!c.APP_BASE_URL.startsWith('https://')) throw new Error('Invalid configuration: APP_BASE_URL must use https in production');
     if (c.MER_MODE === 'mock') throw new Error('Invalid configuration: MER_MODE=mock cannot be used in production; use demo or live');
+    if (c.MAIL_MODE === 'log') throw new Error('Invalid configuration: MAIL_MODE=log cannot be used in production; configure SMTP');
   }
+  if (c.MAIL_MODE === 'smtp' && !c.SMTP_HOST) throw new Error('Invalid configuration: MAIL_MODE=smtp needs SMTP_HOST');
+  if (c.IMAP_HOST && (!c.IMAP_USER || !c.IMAP_PASSWORD)) throw new Error('Invalid configuration: IMAP_HOST needs IMAP_USER and IMAP_PASSWORD');
   if (c.MER_MODE !== 'mock') {
     const missing = (['MER_USERNAME', 'MER_PASSWORD', 'MER_COMPANY_ID', 'MER_SOFTWARE_ID'] as const).filter((k) => !c[k]);
     if (missing.length) throw new Error(`Invalid configuration: MER_MODE=${c.MER_MODE} needs ${missing.join(', ')}`);

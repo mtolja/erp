@@ -3,7 +3,7 @@ import { ctx } from '../infra/db/context.js';
 import { OutboxService } from './outbox/outbox.service.js';
 import { OutboxWorker, PermanentFailure, type InTransaction, type OutboxJob } from './outbox/outbox.worker.js';
 
-/** Topics for each delivery route; email and post handlers arrive with the email/print module. */
+/** Topics for each delivery route (handlers: MerService, EmailDeliveryService). */
 export const ROUTE_TOPICS = { mer: 'mer.send', email: 'email.send', post: 'post.print' } as const;
 
 /**

@@ -5,7 +5,7 @@ Code: `apps/api/src/delivery/` (`outbox/` worker and service, `delivery.router.t
 ## How an invoice gets to MER
 
 1. **Issue.** Finalization writes an `invoice.issued` outbox row in the same transaction as the invoice (PR 10).
-2. **Route.** The worker reads the customer's delivery route. For `mer` it creates a `mer_document` (state `queued`) and a `mer.send` job; `email` and `post` get `email.send` and `post.print` jobs (handled by the email and print module).
+2. **Route.** The worker reads the customer's delivery route. For `mer` it creates a `mer_document` (state `queued`) and a `mer.send` job; `email` and `post` get `email.send` and `post.print` jobs (handled by the email and print module, `docs/modules/delivery-email-post.md`).
 3. **Send** (`mer.send`):
    - Pre-checks run first (`docs/modules/e-invoice.md`). If they fail, the state becomes **blocked** with the problems listed, and MER is not called.
    - Otherwise the stored UBL is taken (generated once, with the PDF inside). The state is set to **sending** and committed, then the XML goes to MER.
@@ -55,7 +55,7 @@ In mock mode, the API and the worker each simulate MER in memory. The MER screen
 | **failed**, no ElectronicId, MER message about credentials or the recipient | Fix the cause (credentials in the environment file, buyer registered at MER), then **Send again** on the invoice page. |
 | **failed** with an ElectronicId (status 50 or fiscalization error) | The number is used at MER. Correct with storno/credit note (PR 15); do not send again. |
 | **sending** for long | MER is unreachable. Check `provider_call` and worker logs (`outbox job will retry`). The next attempt searches MER first. |
-| **ereporting** | Give the buyer the PDF (email or post). |
+| **ereporting** | Give the buyer the PDF: **Send by email** or **Send by post** on the invoice (email and post module). |
 | Parked job | The error is on the MER screen. Fix it, then **Run again**. |
 | Reconciliation lists unknown documents | Someone sent invoices in the MER portal. Check their numbers against the ERP sequence. |
 

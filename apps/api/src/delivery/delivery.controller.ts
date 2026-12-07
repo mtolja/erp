@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestj
 import { z } from 'zod';
 import { READ_ALL_ROLES, Roles } from '../auth/decorators.js';
 import { parse } from '../common/validation.js';
+import { EmailDeliveryService } from './email/email-delivery.service.js';
 import { MerService } from './mer/mer.service.js';
 import { OutboxService } from './outbox/outbox.service.js';
 
@@ -12,6 +13,7 @@ export class DeliveryController {
   constructor(
     private readonly mer: MerService,
     private readonly outbox: OutboxService,
+    private readonly email: EmailDeliveryService,
   ) {}
 
   /** Outbound MER documents with their state (screen "MER out / in"). */
@@ -24,8 +26,8 @@ export class DeliveryController {
 
   @Roles(...READ_ALL_ROLES)
   @Get('invoices/:id/delivery')
-  forInvoice(@Param('id', ParseUUIDPipe) id: string) {
-    return this.mer.forInvoice(id);
+  async forInvoice(@Param('id', ParseUUIDPipe) id: string) {
+    return { ...(await this.mer.forInvoice(id)), attempts: await this.email.list({ invoiceId: id }) };
   }
 
   @Roles(...OPERATORS)
