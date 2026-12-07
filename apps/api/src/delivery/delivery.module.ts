@@ -37,6 +37,6 @@ export function merClientFor(c: AppConfig): MerClient {
     EmailSettingsService,
     EmailDeliveryService,
   ],
-  exports: [OutboxWorker, OutboxService, MerService, EmailDeliveryService, MER_CLIENT],
+  exports: [OutboxWorker, OutboxService, MerService, EmailDeliveryService, EmailSettingsService, MER_CLIENT, MAIL_TRANSPORT],
 })
 export class DeliveryModule {}

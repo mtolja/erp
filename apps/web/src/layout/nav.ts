@@ -34,7 +34,14 @@ export const NAV: NavGroup[] = [
       { path: '/suppliers', hr: 'Dobavljači', en: 'Suppliers' },
     ] },
   { hr: 'Riznica', en: 'Treasury', items: [{ path: '/payments', hr: 'Plaćanja', en: 'Payments' }] },
-  { hr: 'Porezi', en: 'Tax', items: [{ path: '/tax', hr: 'Porezi', en: 'Tax' }] },
+  {
+    hr: 'Porezi i usklađenost',
+    en: 'Tax and compliance',
+    items: [
+      { path: '/tax', hr: 'Porezi', en: 'Tax' },
+      { path: '/compliance', hr: 'Kalendar i zaključak', en: 'Calendar and close' },
+    ],
+  },
   {
     hr: 'Sustav',
     en: 'System',

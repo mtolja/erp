@@ -883,7 +883,79 @@ export interface MerInboxCursorTable {
   updated_at: Generated<Date>;
 }
 
+export interface ComplianceEventTable {
+  id: Generated<string>;
+  tenant_id: string;
+  key: string | null;
+  title_hr: string;
+  title_en: string;
+  category: 'regulatory' | 'tax' | 'mer' | 'internal';
+  due_on: string;
+  note: string | null;
+  done_at: Date | null;
+  done_by: string | null;
+  done_note: string | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface PeriodCloseTable {
+  id: Generated<string>;
+  tenant_id: string;
+  period: string;
+  state: 'closed' | 'reopened';
+  checks: unknown;
+  note: string | null;
+  closed_by: string;
+  closed_at: Generated<Date>;
+  reopened_by: string | null;
+  reopened_at: Date | null;
+  reopen_reason: string | null;
+}
+
+export interface BookkeeperSettingsTable {
+  tenant_id: string;
+  recipient_name: string;
+  recipient_email: string;
+  link_valid_days: Generated<number>;
+  approval_id: string;
+  updated_at: Generated<Date>;
+}
+
+export interface BookkeeperPackageTable {
+  id: Generated<string>;
+  tenant_id: string;
+  period: string;
+  version: number;
+  state: Generated<'prepared' | 'sent' | 'superseded'>;
+  file_name: string;
+  sha256: string;
+  bytes: Buffer;
+  contents: unknown;
+  prepared_by: string | null;
+  prepared_at: Generated<Date>;
+  sent_by: string | null;
+  sent_at: Date | null;
+  sent_to: string | null;
+  token_sha256: Buffer | null;
+  token_expires_at: Date | null;
+}
+
+export interface BookkeeperDownloadTable {
+  id: Generated<string>;
+  tenant_id: string;
+  package_id: string;
+  ip: string | null;
+  user_agent: string | null;
+  at: Generated<Date>;
+}
+
 export interface DB {
+  compliance_event: ComplianceEventTable;
+  period_close: PeriodCloseTable;
+  bookkeeper_settings: BookkeeperSettingsTable;
+  bookkeeper_package: BookkeeperPackageTable;
+  bookkeeper_download: BookkeeperDownloadTable;
   supplier: SupplierTable;
   supplier_bank_account: SupplierBankAccountTable;
   supplier_invoice: SupplierInvoiceTable;

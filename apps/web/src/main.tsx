@@ -26,6 +26,7 @@ import { MerPage } from './pages/delivery/MerPage';
 import { SupplierInvoicePage } from './pages/payables/SupplierInvoicePage';
 import { SupplierInvoicesPage } from './pages/payables/SupplierInvoicesPage';
 import { SuppliersPage } from './pages/payables/SuppliersPage';
+import { CompliancePage } from './pages/compliance/CompliancePage';
 import { ReceivablesPage } from './pages/receivables/ReceivablesPage';
 import { UsagePage } from './pages/usage/UsagePage';
 import { EmailSettingsPage } from './pages/settings/EmailSettings';
@@ -50,6 +51,7 @@ const SCREENS: Record<string, JSX.Element> = {
   '/usage': <UsagePage />,
   '/ap': <SupplierInvoicesPage />,
   '/suppliers': <SuppliersPage />,
+  '/compliance': <CompliancePage />,
 };
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });

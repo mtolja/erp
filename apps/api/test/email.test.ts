@@ -126,7 +126,7 @@ describe('invoice email', () => {
     const m = mail.sent.at(-1)!;
     expect(m).toMatchObject({ to: ['ap@example.com'], from: { name: 'Test Billing', address: 'billing@example.hr' }, envelopeFrom: `bounces+${sent.id}@example.hr`, messageId: sent.messageId });
     expect(m.subject).toMatch(/^Invoice \S+ from /);
-    expect(m.attachment.content.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(m.attachment!.content.subarray(0, 5).toString()).toBe('%PDF-');
     const docs = (await operator.get(`/api/invoices/${oct['Beta d.o.o.']}/documents`).expect(200)).body;
     expect(docs.find((d: { kind: string }) => d.kind === 'pdf').sha256).toBe(sent.attachmentSha256);
   });

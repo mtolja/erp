@@ -19,6 +19,7 @@ import { DeliveryModule } from './delivery/delivery.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
 import { TemplatesModule } from './documents/templates.module.js';
 import { CorrectionsModule } from './corrections/corrections.module.js';
+import { ComplianceModule } from './compliance/compliance.module.js';
 import { PayablesModule } from './payables/payables.module.js';
 import { ReceivablesModule } from './receivables/receivables.module.js';
 import { UsageModule } from './usage/usage.module.js';
@@ -42,6 +43,7 @@ import { UsageModule } from './usage/usage.module.js';
     ReceivablesModule,
     UsageModule,
     PayablesModule,
+    ComplianceModule,
     DocumentsModule,
     DeliveryModule,
     LoggerModule.forRoot({
