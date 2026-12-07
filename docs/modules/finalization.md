@@ -1,12 +1,12 @@
 # Approval, numbering and finalization
 
-Code: `apps/api/src/invoice-runs/invoice-run.finalizer.ts`, `apps/api/src/invoice-runs/snapshot.ts`, `apps/api/src/numbering/`, `packages/domain/src/invoicing/numbering.ts`. Migration `0008_finalization.sql`. Spec §4.4 steps 3-4, "Numbering and payment reference"; gap review C1.
+Code: `apps/api/src/invoice-runs/invoice-run.finalizer.ts`, `apps/api/src/invoice-runs/invoice-snapshot.builder.ts`, `apps/api/src/invoice-runs/snapshot.ts`, `apps/api/src/numbering/`, `packages/domain/src/invoicing/numbering.ts`. Migration `0008_finalization.sql`. Spec §4.4 steps 3-4, "Numbering and payment reference"; gap review C1.
 
 ## Approval
 
 A calculated run with **no blockers** is sent for approval (`POST /api/invoice-runs/:id/approval-requests`, `{reason}`). The run is then locked (`pending_approval`), so it can't be recalculated or cancelled. A finance approver or owner who is **not the requester** approves it on the Approvals screen. Rejecting or cancelling the request unlocks the run.
 
-The preview must still be current. If anything recorded in the audit trail changed after the run was calculated (a contract, customer, catalogue item, tax rule set, bank account, numbering format or the legal entity), both the request and the approval are refused with `run_stale` until the run is recalculated. If the run was recalculated after the request, approval is refused with `run_changed`.
+The preview must still be current. If anything recorded in the audit trail changed after the run was calculated (a contract, customer, catalogue item, tax rule set, bank account, numbering format, document template or the legal entity), both the request and the approval are refused with `run_stale` until the run is recalculated. If the run was recalculated after the request, approval is refused with `run_changed`.
 
 ## Finalization (one transaction, on approval)
 
@@ -16,7 +16,8 @@ For every preview invoice, in order of customer, contract, then services before 
 2. **Snapshot.** Freeze everything a printed or e-invoice needs as JSON, with its SHA-256 hash in `snapshot_hash`:
    - seller, buyer and our receiving bank account;
    - lines with tax decisions, totals, discounts and legal texts;
-   - number, payment reference, references and who requested and approved.
+   - number, payment reference, references and who requested and approved;
+   - the document template settings in force (layout, logo hash, colour, footer, terms wording), see [documents.md](documents.md).
    PDFs and UBL are generated from the snapshot, never from live data.
 3. **Issue.** Set the status to `issued`. From then on a database trigger refuses any update or delete of the invoice or its lines; a correction is a new document.
 4. **Mark sources.** Each contract line's `billed_through` moves to the end of the invoiced period, and one-time charges get `invoiced_at`, so nothing is billed twice.

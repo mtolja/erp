@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/auth';
 import { AuditHistory } from '../../components/AuditHistory';
 import { ErrorNote } from '../../components/ErrorNote';
 import { Field, inputStyle } from '../../components/Field';
+import { LAYOUTS } from '../settings/TemplateSettings';
 import { useI18n } from '../../i18n/i18n';
 import { readinessText, routeLabel, splitLabel, type CustomerDetail, type SellerBankAccount } from './types';
 import { CustomerContracts } from '../contracts/CustomerContracts';
@@ -57,7 +58,7 @@ export function CustomerPage() {
   );
 }
 
-function useCustomerMutation(id: string, fn: () => Promise<unknown>) {
+function useCustomerMutation<V = void>(id: string, fn: (value: V) => Promise<unknown>) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: () => void qc.invalidateQueries({ queryKey: ['customer', id] }) });
 }
@@ -149,10 +150,21 @@ function Billing({ c }: { c: CustomerDetail }) {
   const splitReq = useCustomerMutation(c.id, () => api.post(`/api/customers/${c.id}/split-profile-requests`, split));
   const vies = useCustomerMutation(c.id, () => api.post(`/api/customers/${c.id}/vies-check`));
   const addAccount = useCustomerMutation(c.id, () => api.post(`/api/customers/${c.id}/billing-accounts`, account));
+  const layout = useCustomerMutation(c.id, (value: string) => api.put(`/api/customers/${c.id}/document-layout`, { layout: value || null }));
   const isEuOutsideHr = c.vatId && c.country !== 'HR' && /^[A-Z]{2}/.test(c.vatId);
 
   return (
     <div className="grid g2">
+      <div className="card">
+        <h3>{L('Izgled računa', 'Invoice layout')}</h3>
+        <ErrorNote error={layout.error} />
+        <Field label={L('Izgled za ovog kupca', 'Layout for this customer')} hint={L('Ostali elementi dolaze iz Predložaka dokumenata.', 'Everything else comes from Document templates.')}>
+          <select style={inputStyle} value={c.documentLayout ?? ''} onChange={(e) => layout.mutate(e.target.value)}>
+            <option value="">{L('Zadani iz postavki', 'Default from settings')}</option>
+            {LAYOUTS.map((l) => <option key={l.id} value={l.id}>{L(l.hr, l.en)}</option>)}
+          </select>
+        </Field>
+      </div>
       <div className="card">
         <h3>{L('Račun za uplatu', 'Receiving bank account')}</h3>
         <p>{c.receivingBankAccount ? `${c.receivingBankAccount.bank} · ${c.receivingBankAccount.iban}` : L('Nije dodijeljen.', 'Not assigned.')}</p>

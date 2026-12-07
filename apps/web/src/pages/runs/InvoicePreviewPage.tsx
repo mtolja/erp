@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { api } from '../../api/client';
 import { ErrorNote } from '../../components/ErrorNote';
 import { formatDecimal } from '../../components/format';
+import { LAYOUTS } from '../settings/TemplateSettings';
 import { useI18n } from '../../i18n/i18n';
 import { kindText, type InvoiceDetail } from './types';
 
@@ -28,6 +29,7 @@ export function InvoicePreviewPage() {
             {inv.contractNumber && <> · {L('ugovor', 'contract')} {inv.contractNumber}</>}{inv.poNumber && <> · PO {inv.poNumber}</>}
           </p>
         </div>
+        <PdfLinks id={inv.id} preview={inv.status === 'preview'} />
       </div>
       {inv.status === 'issued' && (
         <div className="note ok">
@@ -72,5 +74,20 @@ export function InvoicePreviewPage() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Opens the PDF. An issued invoice always opens the stored original; a preview can be tried in
+ * each layout before it is issued (the customer's layout or the default is used at issue).
+ */
+function PdfLinks({ id, preview }: { id: string; preview: boolean }) {
+  const { L } = useI18n();
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+      <a className="btn p" href={`/api/invoices/${id}/pdf`} target="_blank" rel="noreferrer">{preview ? L('PDF nacrt', 'PDF preview') : 'PDF'}</a>
+      {preview && LAYOUTS.map((l) => <a key={l.id} className="btn" href={`/api/invoices/${id}/pdf?layout=${l.id}`} target="_blank" rel="noreferrer">{L(l.hr, l.en)}</a>)}
+      {!preview && <a className="btn" href={`/api/invoices/${id}/pdf?download=1`}>{L('Preuzmi', 'Download')}</a>}
+    </div>
   );
 }

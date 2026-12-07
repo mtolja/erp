@@ -22,6 +22,7 @@ import { InvoicePreviewPage } from './pages/runs/InvoicePreviewPage';
 import { RunPage } from './pages/runs/RunPage';
 import { RunsPage } from './pages/runs/RunsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { TemplatesPage } from './pages/settings/TemplateSettings';
 import { TaxPage } from './pages/tax/TaxPage';
 
 /** Screens that exist; the rest of the navigation shows a placeholder until built. */
@@ -33,6 +34,7 @@ const SCREENS: Record<string, JSX.Element> = {
   '/invoices': <InvoicesPage />,
   '/settings': <SettingsPage />,
   '/tax': <TaxPage />,
+  '/templates': <TemplatesPage />,
 };
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });
