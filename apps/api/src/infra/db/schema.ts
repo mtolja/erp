@@ -138,7 +138,65 @@ export interface BreakGlassCredentialTable {
   created_at: Generated<Date>;
 }
 
+export interface CatalogItemTable {
+  id: Generated<string>;
+  tenant_id: string;
+  code: string;
+  charge_type: 'recurring' | 'one_time' | 'usage';
+  unit_code: string;
+  service_class: string;
+  supply_type: 'own_service' | 'resold_channel';
+  wht_type: 'licence' | 'service';
+  grouping_category: Generated<string>;
+  sales_channel: 'in_app' | 'standalone_api' | null;
+  status: Generated<'draft' | 'active' | 'retired'>;
+  active_from: string | null;
+  active_to: string | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface CatalogItemTranslationTable {
+  item_id: string;
+  tenant_id: string;
+  lang: string;
+  name: string;
+  description: string | null;
+}
+
+export interface PriceVersionTable {
+  id: Generated<string>;
+  tenant_id: string;
+  item_id: string;
+  price_book: Generated<string>;
+  currency: string;
+  unit_price: string;
+  billing_period: 'month' | 'quarter' | 'year' | null;
+  valid_from: string;
+  valid_to: string | null;
+  approval_id: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface KpdMappingTable {
+  id: Generated<string>;
+  tenant_id: string;
+  item_id: string;
+  kpd_code: string;
+  kpd_version: Generated<string>;
+  valid_from: string;
+  valid_to: string | null;
+  source: string;
+  approval_id: string | null;
+  created_at: Generated<Date>;
+}
+
 export interface DB {
+  catalog_item: CatalogItemTable;
+  catalog_item_translation: CatalogItemTranslationTable;
+  price_version: PriceVersionTable;
+  kpd_mapping: KpdMappingTable;
   user_session: SessionTable;
   oidc_login: OidcLoginTable;
   break_glass_credential: BreakGlassCredentialTable;

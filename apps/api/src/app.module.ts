@@ -8,6 +8,7 @@ import { ApprovalsModule } from './approvals/approvals.module.js';
 import { ApprovalsController } from './approvals/approvals.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AdminController } from './admin/admin.controller.js';
+import { CatalogModule } from './catalog/catalog.module.js';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { AdminController } from './admin/admin.controller.js';
     AuditModule,
     ApprovalsModule,
     AuthModule,
+    CatalogModule,
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.LOG_LEVEL ?? 'info',
