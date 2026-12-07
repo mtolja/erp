@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import { isBillingMonth, monthPeriod } from '@erp/domain';
 import { AuditService } from '../audit/audit.service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../common/errors.js';
@@ -13,6 +14,7 @@ export interface InvoiceSummary {
   customerId: string;
   customerName: string;
   contractNumber: string | null;
+  number: string | null;
   currency: string;
   lineNetTotal: string;
   taxTotal: string;
@@ -80,7 +82,8 @@ export class InvoiceRunsService {
     if (date < monthPeriod(run.billing_month).start) throw new ValidationError(`The invoice date must not be before ${monthPeriod(run.billing_month).start}`, undefined, 'invoice_date_early');
     const { trx } = ctx();
     await trx.deleteFrom('invoice').where('run_id', '=', runId).where('status', '=', 'preview').execute();
-    await trx.updateTable('invoice_run').set({ invoice_date: date, calculated_at: new Date() }).where('id', '=', runId).execute();
+    // calculated_at uses the database clock, the same one audit events use (staleness check before approval).
+    await trx.updateTable('invoice_run').set({ invoice_date: date, calculated_at: sql<Date>`now()` }).where('id', '=', runId).execute();
     const result = await this.builder.build(runId, run.billing_month, date);
     await this.audit.record({ action: 'invoice_run.recalculated', entityType: 'invoice_run', entityId: runId, after: { invoiceDate: date, ...result } });
     return this.view(runId);
@@ -101,7 +104,7 @@ export class InvoiceRunsService {
     const rows = await ctx()
       .trx.selectFrom('invoice')
       .innerJoin('customer', 'customer.id', 'invoice.customer_id')
-      .select(['invoice.id', 'invoice.group_id', 'invoice.kind', 'invoice.status', 'invoice.customer_id', 'customer.legal_name', 'invoice.contract_number', 'invoice.currency', 'invoice.line_net_total', 'invoice.tax_total', 'invoice.grand_total', 'invoice.problems'])
+      .select(['invoice.id', 'invoice.group_id', 'invoice.kind', 'invoice.status', 'invoice.customer_id', 'customer.legal_name', 'invoice.contract_number', 'invoice.currency', 'invoice.line_net_total', 'invoice.tax_total', 'invoice.grand_total', 'invoice.problems', 'invoice.number'])
       .where('invoice.run_id', '=', runId)
       .orderBy('customer.legal_name')
       .orderBy('invoice.contract_number')
@@ -115,6 +118,7 @@ export class InvoiceRunsService {
       customerId: r.customer_id,
       customerName: r.legal_name,
       contractNumber: r.contract_number,
+      number: r.number,
       currency: r.currency,
       lineNetTotal: r.line_net_total,
       taxTotal: r.tax_total,

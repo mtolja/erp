@@ -11,6 +11,8 @@ export interface ApprovalHandler<P = Record<string, unknown>> {
   validate?(payload: P): Promise<void> | void;
   /** Apply the approved change inside the approval transaction. */
   apply(payload: P, request: ApprovalRequestView): Promise<void>;
+  /** Optional: undo side effects of the request when it is rejected or cancelled (e.g. unlock an invoice run). */
+  onClosed?(payload: P, request: ApprovalRequestView, outcome: 'rejected' | 'cancelled'): Promise<void>;
 }
 
 export interface ApprovalRequestView {
@@ -124,6 +126,7 @@ export class ApprovalsService {
     if (req.requestedBy === user.id) throw new ForbiddenError('Cancel your own request instead of rejecting it', 'self_approval');
     const h = this.handler(req.kind);
     if (!h.approverRoles.some((r) => user.roles.includes(r))) throw new ForbiddenError('Missing approver role', 'missing_approver_role');
+    await h.onClosed?.(req.payload, req, 'rejected');
     return this.decide(req, 'rejected', note);
   }
 
@@ -131,6 +134,7 @@ export class ApprovalsService {
     const user = this.requireUser();
     const req = await this.lockPending(id);
     if (req.requestedBy !== user.id) throw new ForbiddenError('Only the requester can cancel a request');
+    await this.handler(req.kind).onClosed?.(req.payload, req, 'cancelled');
     return this.decide(req, 'cancelled');
   }
 

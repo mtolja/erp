@@ -379,6 +379,15 @@ export interface InvoiceTable {
   legal_texts: JsonArrayWithDefault;
   problems: JsonArrayWithDefault;
   created_at: Generated<Date>;
+  seq: number | null;
+  number_year: number | null;
+  number: string | null;
+  payment_reference_model: string | null;
+  payment_reference: string | null;
+  snapshot: NullableJson;
+  snapshot_hash: string | null;
+  issued_at: Date | null;
+  issued_by: string | null;
 }
 
 export interface InvoiceLineTable {
@@ -414,7 +423,43 @@ export interface InvoiceLineTable {
   kpd_code: string | null;
 }
 
+export interface NumberingConfigTable {
+  id: Generated<string>;
+  tenant_id: string;
+  valid_from: string;
+  number_format: string;
+  premises: string;
+  device: string;
+  reference_model: string;
+  reference_format: string;
+  approval_id: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface DocumentSequenceTable {
+  tenant_id: string;
+  year: number;
+  last_seq: Generated<number>;
+}
+
+export interface OutboxTable {
+  id: Generated<string>;
+  tenant_id: string;
+  topic: string;
+  aggregate_type: string;
+  aggregate_id: string;
+  payload: JsonWithDefault;
+  created_at: Generated<Date>;
+  available_at: Generated<Date>;
+  processed_at: Date | null;
+  attempts: Generated<number>;
+  last_error: string | null;
+}
+
 export interface DB {
+  numbering_config: NumberingConfigTable;
+  document_sequence: DocumentSequenceTable;
+  outbox: OutboxTable;
   invoice_run: InvoiceRunTable;
   invoice: InvoiceTable;
   invoice_line: InvoiceLineTable;

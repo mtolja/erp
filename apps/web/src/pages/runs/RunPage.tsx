@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api } from '../../api/client';
 import { useAuth } from '../../auth/auth';
@@ -20,6 +21,8 @@ export function RunPage() {
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['run', id] }); void qc.invalidateQueries({ queryKey: ['runs'] }); };
   const recalc = useMutation({ mutationFn: () => api.post(`/api/invoice-runs/${id}/recalculate`, {}), onSuccess: refresh });
   const cancel = useMutation({ mutationFn: () => api.post(`/api/invoice-runs/${id}/cancel`, {}), onSuccess: refresh });
+  const [reason, setReason] = useState('');
+  const submit = useMutation({ mutationFn: () => api.post(`/api/invoice-runs/${id}/approval-requests`, { reason }), onSuccess: () => { refresh(); void qc.invalidateQueries({ queryKey: ['approvals'] }); } });
   if (q.error) return <ErrorNote error={q.error} />;
   const r = q.data;
   if (!r) return null;
@@ -44,7 +47,21 @@ export function RunPage() {
           </div>
         )}
       </div>
-      <ErrorNote error={recalc.error ?? cancel.error} />
+      <ErrorNote error={recalc.error ?? cancel.error ?? submit.error} />
+      {r.status === 'pending_approval' && (
+        <div className="note info">{L('Čeka odobrenje druge osobe. Odobrenjem se svi računi izdaju odjednom.', 'Waiting for a second person to approve. Approval issues every invoice at once.')} <Link to="/approvals">{L('Odobrenja', 'Approvals')}</Link></div>
+      )}
+      {r.status === 'finalized' && <div className="note ok">{L('Računi su izdani i zaključani.', 'The invoices are issued and locked.')} <Link to="/invoices">{L('Računi', 'Invoices')}</Link></div>}
+      {canRun && r.blocking === 0 && invoices.length > 0 && (
+        <form className="card soft sec" onSubmit={(e) => { e.preventDefault(); submit.mutate(); }}>
+          <h3>{L('Pošalji na odobrenje', 'Submit for approval')}</h3>
+          <p style={{ color: 'var(--mute)' }}>{L('Nakon odobrenja svaki račun dobiva sljedeći broj (bez praznina) i poziv na broj, a sadržaj se zaključava.', 'On approval each invoice gets the next number (no gaps) and payment reference, and its content is locked.')}</p>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input style={{ flex: 1, padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 7, font: 'inherit' }} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} placeholder={L('Napomena za odobravatelja', 'Note for the approver')} />
+            <button className="btn p" type="submit">{L('Pošalji na odobrenje', 'Submit for approval')}</button>
+          </div>
+        </form>
+      )}
       <div className="steps">
         {STEPS.map(([hr, en], i) => <div key={en} className={i < current ? 'done' : i === current ? 'cur' : ''}><b>{i + 1}</b>{L(hr, en)}</div>)}
       </div>
@@ -86,9 +103,9 @@ export function RunPage() {
             <tbody>
               {invoices.map((i) => (
                 <tr key={i.id}>
-                  <td><Link to={`/invoices/${i.id}`}>{i.customerName}</Link></td><td>{i.contractNumber}</td><td>{kindText(i.kind, L)}</td>
+                  <td><Link to={`/invoices/${i.id}`}>{i.customerName}</Link>{i.number && <> · <strong>{i.number}</strong></>}</td><td>{i.contractNumber}</td><td>{kindText(i.kind, L)}</td>
                   <td className="r">{formatDecimal(i.lineNetTotal, lang)}</td><td className="r">{formatDecimal(i.taxTotal, lang)}</td><td className="r">{formatDecimal(i.grandTotal, lang)} {i.currency}</td>
-                  <td>{i.problems.some((p) => p.severity === 'block') ? <span className="pill bad">{L('blokirano', 'blocked')}</span> : <span className="pill">{L('pregled', 'preview')}</span>}</td>
+                  <td>{i.status === 'issued' ? <span className="pill ok">{L('izdano', 'issued')}</span> : i.problems.some((p) => p.severity === 'block') ? <span className="pill bad">{L('blokirano', 'blocked')}</span> : <span className="pill">{L('pregled', 'preview')}</span>}</td>
                 </tr>
               ))}
               {invoices.length === 0 && <tr><td colSpan={7}>{L('Nema ničega za naplatu u ovom mjesecu.', 'Nothing to bill this month.')}</td></tr>}

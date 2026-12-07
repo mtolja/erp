@@ -17,6 +17,7 @@ import { CatalogList } from './pages/catalog/CatalogList';
 import { ContractPage } from './pages/contracts/ContractPage';
 import { CustomerList } from './pages/customers/CustomerList';
 import { CustomerPage } from './pages/customers/CustomerPage';
+import { InvoicesPage } from './pages/runs/InvoicesPage';
 import { InvoicePreviewPage } from './pages/runs/InvoicePreviewPage';
 import { RunPage } from './pages/runs/RunPage';
 import { RunsPage } from './pages/runs/RunsPage';
@@ -29,6 +30,7 @@ const SCREENS: Record<string, JSX.Element> = {
   '/catalog': <CatalogList />,
   '/customers': <CustomerList />,
   '/runs': <RunsPage />,
+  '/invoices': <InvoicesPage />,
   '/settings': <SettingsPage />,
   '/tax': <TaxPage />,
 };

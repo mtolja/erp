@@ -14,6 +14,7 @@ import { CustomersModule } from './customers/customers.module.js';
 import { TaxModule } from './tax/tax.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { InvoiceRunsModule } from './invoice-runs/invoice-runs.module.js';
+import { NumberingModule } from './numbering/numbering.module.js';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { InvoiceRunsModule } from './invoice-runs/invoice-runs.module.js';
     TaxModule,
     ContractsModule,
     InvoiceRunsModule,
+    NumberingModule,
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.LOG_LEVEL ?? 'info',
