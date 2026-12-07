@@ -1,0 +1,20 @@
+# Copy to vault.yml, fill in, then: ansible-vault encrypt vault.yml
+# Never commit an unencrypted vault.yml (it is in .gitignore).
+vault_db_owner_password: "change-me"        # erp_owner: runs migrations only
+vault_db_app_password: "change-me"          # erp_app: the application (row-level security applies)
+vault_secrets_key: "base64 of 32 random bytes: openssl rand -base64 32"
+vault_entra_tenant_id: ""
+vault_entra_client_id: ""
+vault_entra_client_secret: ""
+vault_mer_username: ""
+vault_mer_password: ""
+vault_mer_company_id: ""                    # our OIB
+vault_mer_company_bu: ""
+vault_mer_software_id: ""                   # issued by MER
+vault_smtp_user: ""
+vault_smtp_password: ""
+vault_imap_user: ""
+vault_imap_password: ""
+# TLS certificate and key for erp_server_name (PEM). Leave empty to use files already on the server.
+vault_tls_certificate: ""
+vault_tls_private_key: ""

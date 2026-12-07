@@ -1,0 +1,14 @@
+## {{ ansible_managed }}
+## Identity and privilege changes (CIS 4.1.x)
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/sudoers -p wa -k privilege
+-w /etc/sudoers.d/ -p wa -k privilege
+-w /etc/ssh/sshd_config.d/ -p wa -k sshd
+## ERP configuration and secrets
+-w /etc/erp/ -p wa -k erp-config
+-w /etc/systemd/system/erp-api.service -p wa -k erp-config
+-w /etc/systemd/system/erp-worker.service -p wa -k erp-config
+## Who ran commands as root
+-a always,exit -F arch=b64 -F euid=0 -F auid>=1000 -F auid!=unset -S execve -k root-commands

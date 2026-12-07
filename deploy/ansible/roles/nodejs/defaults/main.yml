@@ -1,0 +1,2 @@
+# Node.js from the RHEL AppStream module: supported by Red Hat/Rocky, updated by dnf-automatic.
+nodejs_stream: "22"

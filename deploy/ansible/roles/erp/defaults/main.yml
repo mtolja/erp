@@ -1,0 +1,29 @@
+# The release archive built by scripts/build-release.sh, on the control node:
+#   ansible-playbook playbooks/deploy.yml -e erp_release_archive=../../dist-release/erp-1.0.0.tar.gz
+erp_release_archive: ""
+erp_user: erp
+erp_root: /opt/erp
+erp_keep_releases: 5
+erp_api_port: 3000
+erp_node_options: "--enable-source-maps --max-old-space-size=768"
+erp_api_memory_max: 1G
+erp_worker_memory_max: 1G
+erp_environment: test
+erp_log_level: info
+erp_worker_poll_ms: 2000
+erp_session_ttl_hours: 8
+erp_vies_enabled: true
+
+erp_db_name: "{{ postgresql_database | default('erp') }}"
+erp_db_owner_role: "{{ postgresql_owner_role | default('erp_owner') }}"
+erp_db_app_role: "{{ postgresql_app_role | default('erp_app') }}"
+
+erp_mer_mode: demo
+erp_mail_mode: smtp
+erp_smtp_host: ""
+erp_smtp_port: 587
+erp_smtp_secure: false
+erp_mail_allowed_domains: ""
+erp_mail_bounce_address: ""
+erp_imap_host: ""
+erp_imap_port: 993

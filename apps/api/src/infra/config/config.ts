@@ -3,6 +3,8 @@ import { z } from 'zod';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  /** Listen address. Servers keep the default: only nginx on the same host talks to the API. */
+  HOST: z.string().min(1).default('127.0.0.1'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   /** Application connection, as the non-owner role erp_app (row-level security applies). */
   DATABASE_URL: z.string().min(1).default('postgres://erp_app:erp_app@localhost:5432/erp_dev'),

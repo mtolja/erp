@@ -1,0 +1,5 @@
+# Compliance scan only (CIS Level 1); the HTML report lands in deploy/ansible/reports/.
+- name: OpenSCAP scan
+  hosts: erp
+  roles:
+    - openscap

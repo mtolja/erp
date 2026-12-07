@@ -1,0 +1,31 @@
+- name: Install the scanner and the security guide
+  ansible.builtin.dnf:
+    name: [openscap-scanner, scap-security-guide]
+    state: present
+
+- name: Report directory
+  ansible.builtin.file:
+    path: "{{ openscap_report_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Scan against {{ openscap_profile }}
+  ansible.builtin.command: >-
+    oscap xccdf eval --profile {{ openscap_profile }}
+    --results {{ openscap_report_dir }}/results-{{ ansible_date_time.date }}.xml
+    --report {{ openscap_report_dir }}/report-{{ ansible_date_time.date }}.html
+    {{ openscap_datastream }}
+  register: openscap_scan
+  # 0 = all pass, 2 = some rules failed (reported, not fatal); anything else is a scanner error.
+  failed_when: openscap_scan.rc not in [0, 2]
+  changed_when: false
+
+- name: Summary
+  ansible.builtin.debug:
+    msg: "{{ (openscap_scan.stdout_lines | select('search', 'Result\\s+fail') | list | length) }} rules failed; report copied to {{ openscap_fetch_dir }}"
+
+- name: Copy the report to the control node
+  ansible.builtin.fetch:
+    src: "{{ openscap_report_dir }}/report-{{ ansible_date_time.date }}.html"
+    dest: "{{ openscap_fetch_dir }}/{{ inventory_hostname }}-{{ ansible_date_time.date }}.html"
+    flat: true

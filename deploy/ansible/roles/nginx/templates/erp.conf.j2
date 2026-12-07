@@ -1,0 +1,82 @@
+# {{ ansible_managed }}
+# Sign-in endpoints get a request limit per client address.
+limit_req_zone $binary_remote_addr zone=erp_auth:10m rate=10r/m;
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{ erp_server_name }};
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name {{ erp_server_name }};
+
+    ssl_certificate     {{ nginx_tls_certificate_path }};
+    ssl_certificate_key {{ nginx_tls_private_key_path }};
+    # Mozilla "intermediate" profile
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:ERP:10m;
+    ssl_session_tickets off;
+
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+    client_max_body_size {{ nginx_client_max_body_size }};
+
+    # The API sets its own security headers (helmet); nginx passes the client address and a request id.
+    location /api/ {
+        proxy_pass http://127.0.0.1:{{ erp_api_port }};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Correlation-Id $request_id;
+        proxy_read_timeout 120s;
+        proxy_buffering on;
+    }
+
+    location /api/auth/ {
+        limit_req zone=erp_auth burst=20 nodelay;
+        proxy_pass http://127.0.0.1:{{ erp_api_port }};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Correlation-Id $request_id;
+    }
+
+    location = /health {
+        proxy_pass http://127.0.0.1:{{ erp_api_port }};
+        access_log off;
+    }
+
+    # The web app: hashed assets are cached for a year, index.html never.
+    root {{ erp_root }}/current/web;
+
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+        add_header X-Content-Type-Options nosniff always;
+        try_files $uri =404;
+    }
+
+    location / {
+        add_header Cache-Control "no-cache" always;
+        add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy same-origin always;
+        add_header X-Frame-Options DENY always;
+        # Inline styles are used by the React components (style attributes); scripts are same-origin only.
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com; frame-ancestors 'none'" always;
+        try_files $uri /index.html;
+    }
+}

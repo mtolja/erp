@@ -1,0 +1,19 @@
+postgresql_version: 16
+postgresql_data_dir: "/var/lib/pgsql/{{ postgresql_version }}/data"
+postgresql_bin_dir: "/usr/pgsql-{{ postgresql_version }}/bin"
+postgresql_database: erp
+postgresql_owner_role: erp_owner
+postgresql_app_role: erp_app
+postgresql_owner_password: "{{ vault_db_owner_password }}"
+postgresql_app_password: "{{ vault_db_app_password }}"
+# Memory: sized for the single-server layout (about a quarter of RAM for shared buffers).
+postgresql_shared_buffers: "{{ (ansible_facts['memtotal_mb'] // 4) }}MB"
+postgresql_effective_cache_size: "{{ (ansible_facts['memtotal_mb'] // 2) }}MB"
+postgresql_max_connections: 60
+# Backups: WAL archived continuously, a base backup every night, both kept this many days.
+# Copy /var/lib/pgsql/backup off the server (postgresql_offsite_command) or the backup does not count.
+postgresql_backup_dir: /var/lib/pgsql/backup
+postgresql_backup_keep_days: 35
+postgresql_backup_time: "*-*-* 02:15:00"
+# A command run after each base backup to copy it off the server, e.g. an rsync or s3 sync to EU storage.
+postgresql_offsite_command: ""

@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+[Unit]
+Description=ERP PostgreSQL base backup
+After=postgresql-{{ postgresql_version }}.service
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+ExecStart=/usr/local/sbin/erp-pg-backup
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes

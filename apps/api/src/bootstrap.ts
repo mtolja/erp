@@ -7,6 +7,8 @@ import { DOCUMENT_TYPES, MAX_DOCUMENT_BYTES } from './payables/document-limits.j
 
 /** Shared HTTP setup for main.ts and tests. */
 export function configureApp(app: INestApplication): void {
+  // nginx on the same host is the only proxy: trust its X-Forwarded-For so req.ip is the real client.
+  (app as NestExpressApplication).set('trust proxy', 'loopback');
   app.use(helmet());
   app.use(cookieParser());
   // JSON up to 1 MB: a usage batch of 500 records fits with room to spare.

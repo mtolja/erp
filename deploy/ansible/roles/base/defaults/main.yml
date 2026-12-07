@@ -1,0 +1,11 @@
+# Who may reach SSH and HTTPS. Set per inventory; SSH must never be open to the world.
+base_ssh_allowed_sources: []
+base_https_allowed_sources: ["0.0.0.0/0"]
+base_ssh_port: 22
+# Security updates are installed automatically; other updates go through the change process.
+base_auto_update: security
+base_timezone: Europe/Zagreb
+base_ntp_servers: ["0.hr.pool.ntp.org", "1.hr.pool.ntp.org"]
+base_admin_group: wheel
+base_login_banner: |
+  Authorised use only. Activity on this system is logged and monitored.

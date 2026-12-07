@@ -1,0 +1,12 @@
+# Everything for an ERP server, in order. First install or after changing the server setup:
+#   ansible-playbook -i inventories/test/hosts.yml playbooks/site.yml -e erp_release_archive=../dist-release/erp-<v>.tar.gz
+# Tags: base, postgresql, nodejs, app (with migrate), nginx, scan.
+- name: ERP server
+  hosts: erp
+  roles:
+    - { role: base, tags: [base] }
+    - { role: postgresql, tags: [postgresql] }
+    - { role: nodejs, tags: [nodejs] }
+    - { role: erp, tags: [app] }
+    - { role: nginx, tags: [nginx] }
+    - { role: openscap, tags: [scan] }

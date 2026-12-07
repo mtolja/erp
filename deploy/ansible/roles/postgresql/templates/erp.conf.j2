@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+listen_addresses = 'localhost'
+max_connections = {{ postgresql_max_connections }}
+password_encryption = scram-sha-256
+shared_buffers = {{ postgresql_shared_buffers }}
+effective_cache_size = {{ postgresql_effective_cache_size }}
+timezone = 'UTC'
+log_timezone = 'Europe/Zagreb'
+
+# Continuous WAL archiving: with the nightly base backup this allows restore to any moment.
+wal_level = replica
+archive_mode = on
+archive_command = 'test ! -f {{ postgresql_backup_dir }}/wal/%f && cp %p {{ postgresql_backup_dir }}/wal/%f'
+archive_timeout = 300
+
+# Logging for troubleshooting and audit
+logging_collector = on
+log_line_prefix = '%m [%p] %q%u@%d '
+log_connections = on
+log_disconnections = on
+log_min_duration_statement = 1000
+log_lock_waits = on
+log_temp_files = 0

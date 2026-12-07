@@ -1,0 +1,215 @@
+# Installs a release of the ERP API, worker and web build, runs the database migrations, switches
+# /opt/erp/current to the new release and restarts. If the new release does not come up healthy,
+# the previous one is put back. Migrations are forward-only: every migration must keep the
+# previous release working (add columns and tables; remove them only one release later).
+- name: Check a release archive was given
+  ansible.builtin.assert:
+    that: erp_release_archive | length > 0
+    fail_msg: "Pass the archive from scripts/build-release.sh: -e erp_release_archive=dist-release/erp-<version>.tar.gz"
+  tags: [always]
+
+- name: Work out the release name
+  ansible.builtin.set_fact:
+    erp_release: "{{ erp_release_archive | basename | regex_replace('\\.tar\\.gz$', '') }}"
+  tags: [always]
+
+- name: Verify the archive against its checksum file
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command: sha256sum --check "{{ erp_release_archive | basename }}.sha256"
+  args:
+    chdir: "{{ erp_release_archive | dirname }}"
+  changed_when: false
+  tags: [always]
+
+- name: Service account (no login, no home directory)
+  ansible.builtin.user:
+    name: "{{ erp_user }}"
+    system: true
+    shell: /sbin/nologin
+    create_home: false
+    home: "{{ erp_root }}"
+
+- name: Directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ erp_root }}", group: "{{ erp_user }}", mode: "0755" }
+    - { path: "{{ erp_root }}/releases", group: "{{ erp_user }}", mode: "0755" }
+    - { path: /etc/erp, group: "{{ erp_user }}", mode: "0750" }
+
+- name: Application environment (secrets from the vault; readable by the service account only)
+  ansible.builtin.template:
+    src: erp.env.j2
+    dest: /etc/erp/erp.env
+    owner: root
+    group: "{{ erp_user }}"
+    mode: "0640"
+  no_log: true
+  notify: Restart erp
+
+- name: Migration environment (schema owner password; root only)
+  ansible.builtin.template:
+    src: migrate.env.j2
+    dest: /etc/erp/migrate.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: SELinux - the web build may be served by nginx
+  community.general.sefcontext:
+    target: "{{ erp_root }}/releases/[^/]+/web(/.*)?"
+    setype: httpd_sys_content_t
+    state: present
+
+- name: SELinux - nginx may connect to the API port
+  community.general.seport:
+    ports: "{{ erp_api_port }}"
+    proto: tcp
+    setype: http_port_t
+    state: present
+
+- name: Release directory
+  ansible.builtin.file:
+    path: "{{ erp_root }}/releases/{{ erp_release }}"
+    state: directory
+    owner: root
+    group: "{{ erp_user }}"
+    mode: "0755"
+
+- name: Unpack the release (files owned by root, read-only for the service)
+  ansible.builtin.unarchive:
+    src: "{{ erp_release_archive }}"
+    dest: "{{ erp_root }}/releases/{{ erp_release }}"
+    extra_opts: [--strip-components=1, --no-same-owner]
+    owner: root
+    group: "{{ erp_user }}"
+    creates: "{{ erp_root }}/releases/{{ erp_release }}/VERSION"
+
+- name: Apply SELinux labels to the release
+  ansible.builtin.command: restorecon -R "{{ erp_root }}/releases/{{ erp_release }}"
+  changed_when: false
+
+- name: Systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [erp-api.service, erp-worker.service]
+  notify: Restart erp
+
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Database migrations
+  ansible.builtin.shell: |
+    set -a
+    . /etc/erp/migrate.env
+    set +a
+    exec node "{{ erp_root }}/releases/{{ erp_release }}/api/dist/migrate.js"
+  args:
+    executable: /bin/bash
+  register: erp_migrate
+  changed_when: "'Applied 0 migration' not in erp_migrate.stdout and 'up to date' not in erp_migrate.stdout"
+  tags: [migrate]
+
+- name: Show what the migrations did
+  ansible.builtin.debug:
+    var: erp_migrate.stdout_lines
+  tags: [migrate]
+
+- name: The issuing tenant exists (TENANT_ID; created once, never changed)
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_query:
+    login_db: "{{ erp_db_name }}"
+    login_unix_socket: /run/postgresql
+    query: "INSERT INTO tenant (id, name) VALUES (%(id)s, %(name)s) ON CONFLICT (id) DO NOTHING"
+    named_args:
+      id: "{{ erp_tenant_id }}"
+      name: "{{ erp_tenant_name }}"
+  tags: [migrate]
+
+- name: Remember the release now in use
+  ansible.builtin.stat:
+    path: "{{ erp_root }}/current"
+  register: erp_current
+
+- name: Switch to the new release and check it
+  block:
+    - name: Point current at the new release
+      ansible.builtin.file:
+        src: "{{ erp_root }}/releases/{{ erp_release }}"
+        dest: "{{ erp_root }}/current"
+        state: link
+        force: true
+
+    - name: Start the API and the worker on the new release
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: restarted
+      loop: [erp-api, erp-worker]
+
+    - name: Wait until the API answers its health check
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ erp_api_port }}/health"
+        status_code: 200
+      register: erp_health
+      retries: 20
+      delay: 3
+      until: erp_health.status == 200
+
+    - name: Read the worker's state after start-up
+      ansible.builtin.systemd_service:
+        name: erp-worker
+      register: erp_worker_state
+
+    - name: The worker is still running
+      ansible.builtin.assert:
+        that: erp_worker_state.status.ActiveState == 'active'
+        fail_msg: "erp-worker is {{ erp_worker_state.status.ActiveState }}"
+  rescue:
+    - name: Put the previous release back
+      ansible.builtin.file:
+        src: "{{ erp_current.stat.lnk_source }}"
+        dest: "{{ erp_root }}/current"
+        state: link
+        force: true
+      when: erp_current.stat.islnk | default(false)
+
+    - name: Restart on the previous release
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: restarted
+      loop: [erp-api, erp-worker]
+      when: erp_current.stat.islnk | default(false)
+
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: >-
+          Release {{ erp_release }} did not start;
+          {{ 'the previous release is running again' if erp_current.stat.islnk | default(false) else 'there was no previous release' }}.
+          See: journalctl -u erp-api -u erp-worker --since '-15min'
+
+- name: Old releases to remove
+  ansible.builtin.shell: |
+    set -o pipefail
+    ls -1dt {{ erp_root }}/releases/*/ | tail -n +{{ erp_keep_releases + 1 }}
+  args:
+    executable: /bin/bash
+  register: erp_old
+  changed_when: false
+
+- name: Remove old releases (the one in use is never removed)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ erp_old.stdout_lines }}"
+  when: (item | regex_replace('/$', '')) != (erp_root ~ '/releases/' ~ erp_release)

@@ -1,0 +1,59 @@
+- name: Install nginx
+  ansible.builtin.dnf:
+    name: nginx
+    state: present
+
+- name: TLS certificate from the vault
+  ansible.builtin.copy:
+    content: "{{ nginx_tls_certificate }}"
+    dest: "{{ nginx_tls_certificate_path }}"
+    mode: "0644"
+  when: nginx_tls_certificate | length > 0
+  notify: Reload nginx
+
+- name: TLS private key from the vault
+  ansible.builtin.copy:
+    content: "{{ nginx_tls_private_key }}"
+    dest: "{{ nginx_tls_private_key_path }}"
+    mode: "0600"
+  when: nginx_tls_private_key | length > 0
+  no_log: true
+  notify: Reload nginx
+
+- name: Check the certificate and key are present
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: ["{{ nginx_tls_certificate_path }}", "{{ nginx_tls_private_key_path }}"]
+  register: nginx_tls_files
+
+- name: Refuse to configure HTTPS without a certificate
+  ansible.builtin.assert:
+    that: nginx_tls_files.results | map(attribute='stat.exists') | min
+    fail_msg: >-
+      Put the TLS certificate and key at {{ nginx_tls_certificate_path }} and {{ nginx_tls_private_key_path }},
+      or set vault_tls_certificate / vault_tls_private_key
+
+- name: Remove the default server
+  ansible.builtin.copy:
+    dest: /etc/nginx/nginx.conf
+    src: nginx.conf
+    mode: "0644"
+    validate: nginx -t -c %s
+  notify: Reload nginx
+
+- name: ERP site
+  ansible.builtin.template:
+    src: erp.conf.j2
+    dest: /etc/nginx/conf.d/erp.conf
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Check the configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Start nginx
+  ansible.builtin.systemd_service:
+    name: nginx
+    enabled: true
+    state: started
