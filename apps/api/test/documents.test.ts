@@ -200,6 +200,36 @@ describe('invoice PDFs', () => {
     if (text) expect(text).toContain('EPC QR (SEPA)');
   });
 
+  it('creates the Croatian e-invoice once, with the issued PDF inside and the approver as operator', async () => {
+    expect((await operator.get(`/api/invoices/${alfaInvoice}/e-invoice-check`).expect(200)).body).toEqual([]);
+    const first = await getPdf(`/api/invoices/${alfaInvoice}/ubl`).expect(200);
+    expect(first.headers['content-type']).toContain('application/xml');
+    const xml = binary(first).toString('utf8');
+    expect(xml).toContain('<cbc:ID>1-1-1</cbc:ID>');
+    expect(xml).toContain('<cbc:ItemClassificationCode listID="CG">58.29.36</cbc:ItemClassificationCode>');
+    expect(xml).toMatch(/<cac:SellerContact>\s*<cbc:ID>\d{11}<\/cbc:ID>\s*<cbc:Name>[^<]+<\/cbc:Name>/);
+    const pdfSha = (await operator.get(`/api/invoices/${alfaInvoice}/documents`)).body.find((d: { kind: string }) => d.kind === 'pdf').sha256;
+    const embedded = /<cbc:EmbeddedDocumentBinaryObject[^>]*>([^<]+)</.exec(xml)?.[1] ?? '';
+    const { createHash } = await import('node:crypto');
+    expect(createHash('sha256').update(Buffer.from(embedded, 'base64')).digest('hex')).toBe(pdfSha);
+    const again = await getPdf(`/api/invoices/${alfaInvoice}/ubl`).expect(200);
+    expect(again.headers['x-document-sha256']).toBe(first.headers['x-document-sha256']);
+    expect((await operator.get(`/api/invoices/${alfaInvoice}/documents`)).body.map((d: { kind: string }) => d.kind).sort()).toEqual(['pdf', 'ubl']);
+  });
+
+  it('refuses an e-invoice for a foreign buyer and says why', async () => {
+    const check = (await operator.get(`/api/invoices/${betaInvoice}/e-invoice-check`).expect(200)).body.map((p: { code: string }) => p.code);
+    expect(check).toEqual(expect.arrayContaining(['buyer_oib', 'buyer_not_hr']));
+    const res = await operator.get(`/api/invoices/${betaInvoice}/ubl`).expect(422);
+    expect(res.body.error.code).toBe('e_invoice_invalid');
+  });
+
+  it('refuses an e-invoice for a preview', async () => {
+    const preview = (await operator.post('/api/invoice-runs', { billingMonth: '2026-12', invoiceDate: '2026-12-31' }).expect(201)).body.id;
+    const inv = (await operator.get(`/api/invoice-runs/${preview}`)).body.invoices[0].id;
+    expect((await operator.get(`/api/invoices/${inv}/ubl`).expect(409)).body.error.code).toBe('not_issued');
+  });
+
   it('keeps stored PDFs immutable', async () => {
     await expect(ownerQuery(`DELETE FROM document_artifact`)).rejects.toThrow();
   });

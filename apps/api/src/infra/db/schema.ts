@@ -494,7 +494,7 @@ export interface DocumentArtifactTable {
   id: Generated<string>;
   tenant_id: string;
   invoice_id: string;
-  kind: 'pdf';
+  kind: 'pdf' | 'ubl';
   version: number;
   media_type: string;
   sha256: string;

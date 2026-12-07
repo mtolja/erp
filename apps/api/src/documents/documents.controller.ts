@@ -20,6 +20,22 @@ export class DocumentsController {
     return new StreamableFile(pdf.bytes, { type: 'application/pdf', disposition: `${q.download === '1' ? 'attachment' : 'inline'}; filename="${pdf.fileName}"` });
   }
 
+  /** The Croatian e-invoice (UBL 2.1 XML) as it is, or will be, sent to MER. */
+  @Roles(...READ_ALL_ROLES)
+  @Get('ubl')
+  async ubl(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
+    const u = await this.documents.invoiceUbl(id);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Document-SHA256', u.sha256);
+    return new StreamableFile(u.xml, { type: 'application/xml; charset=utf-8', disposition: `attachment; filename="${u.fileName}"` });
+  }
+
+  @Roles(...READ_ALL_ROLES)
+  @Get('e-invoice-check')
+  eInvoiceCheck(@Param('id', ParseUUIDPipe) id: string) {
+    return this.documents.eInvoiceProblems(id);
+  }
+
   @Roles(...READ_ALL_ROLES)
   @Get('documents')
   artifacts(@Param('id', ParseUUIDPipe) id: string) {

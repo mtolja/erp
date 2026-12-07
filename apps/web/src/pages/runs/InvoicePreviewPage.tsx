@@ -88,6 +88,30 @@ function PdfLinks({ id, preview }: { id: string; preview: boolean }) {
       <a className="btn p" href={`/api/invoices/${id}/pdf`} target="_blank" rel="noreferrer">{preview ? L('PDF nacrt', 'PDF preview') : 'PDF'}</a>
       {preview && LAYOUTS.map((l) => <a key={l.id} className="btn" href={`/api/invoices/${id}/pdf?layout=${l.id}`} target="_blank" rel="noreferrer">{L(l.hr, l.en)}</a>)}
       {!preview && <a className="btn" href={`/api/invoices/${id}/pdf?download=1`}>{L('Preuzmi', 'Download')}</a>}
+      {!preview && <EInvoiceLink id={id} />}
+    </div>
+  );
+}
+
+interface EInvoiceProblem {
+  code: string;
+  message: string;
+  line?: number;
+}
+
+/**
+ * The Croatian e-invoice (UBL XML) for buyers in Croatia. Foreign buyers get no e-invoice
+ * (outside the duty), so nothing is shown for them; other problems are listed so they can be fixed.
+ */
+function EInvoiceLink({ id }: { id: string }) {
+  const { L } = useI18n();
+  const check = useQuery({ queryKey: ['e-invoice-check', id], queryFn: () => api.get<EInvoiceProblem[]>(`/api/invoices/${id}/e-invoice-check`) });
+  if (!check.data || check.data.some((p) => p.code === 'buyer_not_hr')) return null;
+  if (check.data.length === 0) return <a className="btn" href={`/api/invoices/${id}/ubl`}>{L('e-Račun (XML)', 'e-Invoice (XML)')}</a>;
+  return (
+    <div className="note warn" style={{ margin: 0 }}>
+      {L('e-Račun se ne može izraditi:', 'The e-invoice cannot be created:')}
+      <ul style={{ margin: 0 }}>{check.data.map((p, i) => <li key={i}>{p.message}</li>)}</ul>
     </div>
   );
 }

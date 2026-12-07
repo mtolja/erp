@@ -43,6 +43,9 @@ export class InvoiceSnapshotBuilder {
       .where('invoice.id', '=', invoiceId)
       .executeTakeFirstOrThrow();
     const { problems: _p, runId: _r, status: _s, issuedAt: _i, snapshotHash: _h, ...document } = inv;
+    // HR-BT-4/5: Croatian e-invoices name the operator who issued them. The approver issues the
+    // run; the company's OIB stands in for the person's (Fiscalisation Act Art. 8(4), GUESS).
+    const approver = approval?.approvedBy ? await trx.selectFrom('app_user').select('display_name').where('id', '=', approval.approvedBy).executeTakeFirst() : undefined;
     return {
       schema: 'erp.invoice.snapshot/1',
       ...document,
@@ -54,6 +57,7 @@ export class InvoiceSnapshotBuilder {
       buyer: { number: customer.number, legalName: customer.legal_name, country: customer.country, oib: customer.oib, vatId: customer.vat_id, taxId: customer.tax_id, street: customer.street, postalCode: customer.postal_code, city: customer.city, deliveryRoute: customer.delivery_route, viesStatus: customer.vies_status, viesReference: customer.vies_reference },
       billingAccount: account,
       template: await this.templates.resolveFor(customer.document_layout),
+      operator: approver ? { oib: seller.oib, name: approver.display_name } : null,
       approval,
     };
   }

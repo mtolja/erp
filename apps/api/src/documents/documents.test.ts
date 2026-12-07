@@ -49,7 +49,7 @@ const doc = (over: Partial<InvoiceDocument> = {}): InvoiceDocument => ({
   billingAccount: { code: 'BA-1', name: 'Main' },
   template: { ...DEFAULT_TEMPLATE, show: { kpd: false, contractPo: false, terms: true } },
   lines: [
-    { position: 1, itemCode: 'SUB', name: 'Subscription', note: '', unitCode: 'MON', quantity: '1', unitPrice: '100.00', fraction: '1', grossAmount: '100.00', lineDiscountPercent: null, lineDiscountAmount: '0.00', netAmount: '100.00', servicePeriod: { start: '2026-11-01', end: '2026-11-30' }, vatCategory: 'O', vatRate: '0', kpdCode: '58.29.36' },
+    { position: 1, itemCode: 'SUB', name: 'Subscription', note: '', unitCode: 'MON', quantity: '1', unitPrice: '100.00', fraction: '1', grossAmount: '100.00', lineDiscountPercent: null, lineDiscountAmount: '0.00', netAmount: '100.00', invoiceDiscount: '10.00', taxableAmount: '90.00', explanation: '1 × 100.00', servicePeriod: { start: '2026-11-01', end: '2026-11-30' }, vatCategory: 'O', vatRate: '0', kpdCode: '58.29.36' },
   ],
   ...over,
 });
