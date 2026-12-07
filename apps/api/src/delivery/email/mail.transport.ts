@@ -15,7 +15,8 @@ export interface OutgoingMail {
   messageId: string;
   /** VERP envelope sender bounces+<attemptId>@domain, or null to bounce to From. */
   envelopeFrom: string | null;
-  attachment: { filename: string; content: Buffer; contentType: string };
+  /** Invoice emails carry the PDF; notices (e.g. the bookkeeper's download link) carry none. */
+  attachment?: { filename: string; content: Buffer; contentType: string };
 }
 
 export interface MailResult {
@@ -61,7 +62,7 @@ export class LogMailTransport implements MailTransport {
       throw e;
     }
     this.sent.push(mail);
-    this.log.log({ msg: 'email not sent (MAIL_MODE=log)', to: mail.to, subject: mail.subject, messageId: mail.messageId, attachment: mail.attachment.filename });
+    this.log.log({ msg: 'email not sent (MAIL_MODE=log)', to: mail.to, subject: mail.subject, messageId: mail.messageId, attachment: mail.attachment?.filename ?? null });
     return { response: '250 logged (MAIL_MODE=log)', rejected: [] };
   }
 }
@@ -95,7 +96,7 @@ export class SmtpMailTransport implements MailTransport {
         text: mail.text,
         messageId: mail.messageId,
         envelope: mail.envelopeFrom ? { from: mail.envelopeFrom, to: mail.to } : undefined,
-        attachments: [mail.attachment],
+        attachments: mail.attachment ? [mail.attachment] : [],
       });
       return { response: String(info.response ?? ''), rejected: (info.rejected ?? []).map(String) };
     } catch (e) {
