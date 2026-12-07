@@ -1,0 +1,89 @@
+/**
+ * MER (moj-eRačun) API v2, as documented in MER's manual ("API Specification", 2025).
+ * Field names keep MER's spelling so a request in our logs can be compared with their docs.
+ */
+
+/** Document status (StatusId) on send and outbox queries. */
+export const MER_STATUS = {
+  20: 'In validation',
+  30: 'Sent',
+  40: 'Delivered',
+  50: 'Unsuccessful',
+  70: 'eReporting',
+} as const;
+
+export interface MerSendResult {
+  ElectronicId: number;
+  DocumentNr: string;
+  DocumentTypeId?: number;
+  DocumentTypeName?: string;
+  StatusId: number;
+  StatusName: string;
+  RecipientBusinessNumber?: string;
+  RecipientBusinessName?: string;
+  Created?: string;
+  Sent?: string | null;
+  Modified?: string | null;
+  Delivered?: string | null;
+}
+
+export interface MerOutboxEntry extends MerSendResult {
+  Updated?: string | null;
+  Issued?: string | null;
+  Imported?: boolean;
+  Amount?: number;
+}
+
+/** Fiscalization message for one document (POST /api/fiscalization/statusOutbox). */
+export interface MerFiscalizationMessage {
+  status: number; // 0 successful, 1 unsuccessful, 2 waiting
+  statusDescription?: string;
+  fiscalizationRequestId?: string;
+  dateOfFiscalization?: string | null;
+  errorCode?: string | null;
+  errorCodeDescription?: string | null;
+  messageType: number; // 0 sender fiscalization, 4 eReporting, ...
+}
+
+export interface MerFiscalizationStatus {
+  electronicID: number;
+  messages: MerFiscalizationMessage[];
+}
+
+/** One call's outcome, as written to provider_call. */
+export interface MerCallRecord {
+  operation: string;
+  httpStatus: number | null;
+  ok: boolean;
+  durationMs: number;
+  request: Record<string, unknown>;
+  response: unknown;
+  error: string | null;
+}
+
+/**
+ * A refused request: MER answered, but said no (bad document, bad credentials). Retrying the same
+ * request will not help, so the caller records it and stops.
+ */
+export class MerRejectedError extends Error {
+  constructor(
+    message: string,
+    readonly httpStatus: number,
+    readonly body: unknown,
+  ) {
+    super(message);
+  }
+}
+
+/** MER could not be reached or failed on its side (network, timeout, 5xx). Safe to retry later. */
+export class MerUnavailableError extends Error {}
+
+/** Receives what each call sent and got back (without credentials), so the caller can keep it. */
+export type MerCallLog = (record: MerCallRecord) => void;
+
+export interface MerClient {
+  readonly mode: 'mock' | 'demo' | 'live';
+  send(xml: string, log?: MerCallLog): Promise<MerSendResult>;
+  queryOutbox(filter: { ElectronicId?: number; From?: string; To?: string }, log?: MerCallLog): Promise<MerOutboxEntry[]>;
+  fiscalizationStatusOutbox(electronicId: number, log?: MerCallLog): Promise<MerFiscalizationStatus[]>;
+}

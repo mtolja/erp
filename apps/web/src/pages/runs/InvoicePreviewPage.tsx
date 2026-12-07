@@ -1,4 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useAuth } from '../../auth/auth';
+import { inputStyle } from '../../components/Field';
+import { merStateClass, merStateText, type MerDocument } from '../delivery/MerPage';
 import { Link, useParams } from 'react-router';
 import { api } from '../../api/client';
 import { ErrorNote } from '../../components/ErrorNote';
@@ -36,6 +40,7 @@ export function InvoicePreviewPage() {
           {L('Izdano', 'Issued')} {inv.issuedAt && new Date(inv.issuedAt).toLocaleString(lang)} · {L('poziv na broj', 'payment reference')} <strong>{inv.paymentReference?.model} {inv.paymentReference?.reference}</strong> · {L('sadržaj zaključan', 'content locked')} (SHA-256 <code title={inv.snapshotHash ?? ''}>{inv.snapshotHash?.slice(0, 12)}…</code>)
         </div>
       )}
+      {inv.status === 'issued' && <DeliveryPanel id={inv.id} />}
       {inv.status === 'preview' && <div className="note info">{L('Linije su generirane i zaključane. Za ispravak promijenite izvor i ponovno izračunajte obračun.', 'Lines are generated and locked. To fix, change the source and recalculate the run.')}</div>}
       {inv.problems.length > 0 && (
         <div className={`note ${inv.problems.some((p) => p.severity === 'block') ? 'bad' : 'warn'}`}>
@@ -112,6 +117,49 @@ function EInvoiceLink({ id }: { id: string }) {
     <div className="note warn" style={{ margin: 0 }}>
       {L('e-Račun se ne može izraditi:', 'The e-invoice cannot be created:')}
       <ul style={{ margin: 0 }}>{check.data.map((p, i) => <li key={i}>{p.message}</li>)}</ul>
+    </div>
+  );
+}
+
+interface DeliveryView {
+  mer: MerDocument | null;
+  calls: { id: string; operation: string; httpStatus: number | null; ok: boolean; durationMs: number; error: string | null; createdAt: string }[];
+}
+
+/** Where the issued invoice is in delivery: MER state, fiscalization and every MER call. */
+export function DeliveryPanel({ id }: { id: string }) {
+  const { L, lang } = useI18n();
+  const { hasRole } = useAuth();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['delivery', id], queryFn: () => api.get<DeliveryView>(`/api/invoices/${id}/delivery`) });
+  const [reason, setReason] = useState('');
+  const resend = useMutation({ mutationFn: () => api.post(`/api/delivery/mer/${id}/resend`, { reason }), onSuccess: () => void qc.invalidateQueries({ queryKey: ['delivery', id] }) });
+  const m = q.data?.mer;
+  if (!m) return null;
+  return (
+    <div className="card sec">
+      <h3>MER: <span className={`pill ${merStateClass(m.state)}`}>{merStateText(m.state, L)}</span></h3>
+      <p>
+        ElectronicId <code>{m.electronicId ?? '—'}</code> · {L('status', 'status')} {m.merStatus ?? '—'} · {L('fiskalizacija', 'fiscalization')} {m.fiscalization ?? '—'}
+        {m.sentAt && <> · {L('poslano', 'sent')} {new Date(m.sentAt).toLocaleString(lang)}</>}
+        {m.deliveredAt && <> · {L('preuzeto', 'delivered')} {new Date(m.deliveredAt).toLocaleString(lang)}</>}
+      </p>
+      {m.lastError && <div className="note bad">{m.lastError}</div>}
+      {m.state === 'failed' && !m.electronicId && hasRole('billing_admin', 'billing_operator', 'org_owner') && (
+        <form onSubmit={(e) => { e.preventDefault(); resend.mutate(); }} style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }}>
+          <ErrorNote error={resend.error} />
+          <input style={{ ...inputStyle, maxWidth: 360 }} placeholder={L('Razlog ponovnog slanja', 'Reason for sending again')} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} />
+          <button className="btn" type="submit">{L('Pošalji ponovno', 'Send again')}</button>
+        </form>
+      )}
+      {q.data && q.data.calls.length > 0 && (
+        <details>
+          <summary>{L('Pozivi prema MER-u', 'Calls to MER')} ({q.data.calls.length})</summary>
+          <table>
+            <tbody>{q.data.calls.map((c) => <tr key={c.id}><td>{new Date(c.createdAt).toLocaleString(lang)}</td><td><code>{c.operation}</code></td><td>{c.httpStatus ?? '—'}</td><td>{c.ok ? 'OK' : c.error}</td><td className="r">{c.durationMs} ms</td></tr>)}</tbody>
+          </table>
+        </details>
+      )}
     </div>
   );
 }

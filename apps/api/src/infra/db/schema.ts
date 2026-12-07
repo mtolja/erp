@@ -455,6 +455,61 @@ export interface OutboxTable {
   processed_at: Date | null;
   attempts: Generated<number>;
   last_error: string | null;
+  locked_until: Date | null;
+  dead_at: Date | null;
+}
+
+export type MerState = 'queued' | 'blocked' | 'sending' | 'sent' | 'delivered' | 'ereporting' | 'failed';
+
+export interface MerDocumentTable {
+  id: Generated<string>;
+  tenant_id: string;
+  invoice_id: string;
+  state: Generated<MerState>;
+  electronic_id: string | null;
+  mer_status_id: number | null;
+  mer_status_name: string | null;
+  fiscalization_status: 'waiting' | 'successful' | 'unsuccessful' | null;
+  fiscalization_error: string | null;
+  ubl_sha256: string | null;
+  sending_started_at: Date | null;
+  sent_at: Date | null;
+  delivered_at: Date | null;
+  last_checked_at: Date | null;
+  status_checks: Generated<number>;
+  problems: JsonArrayWithDefault;
+  last_error: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface ProviderCallTable {
+  id: Generated<string>;
+  tenant_id: string;
+  provider: string;
+  operation: string;
+  invoice_id: string | null;
+  http_status: number | null;
+  ok: boolean;
+  duration_ms: number;
+  request: JsonWithDefault;
+  response: NullableJson;
+  error: string | null;
+  correlation_id: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface MerReconciliationTable {
+  id: Generated<string>;
+  tenant_id: string;
+  window_from: Date;
+  window_to: Date;
+  mer_documents: number;
+  matched: number;
+  adopted: number;
+  unknown: JsonArrayWithDefault;
+  missing: JsonArrayWithDefault;
+  created_at: Generated<Date>;
 }
 
 export interface DocumentAssetTable {
@@ -505,6 +560,9 @@ export interface DocumentArtifactTable {
 }
 
 export interface DB {
+  mer_document: MerDocumentTable;
+  provider_call: ProviderCallTable;
+  mer_reconciliation: MerReconciliationTable;
   document_asset: DocumentAssetTable;
   document_template: DocumentTemplateTable;
   document_artifact: DocumentArtifactTable;
