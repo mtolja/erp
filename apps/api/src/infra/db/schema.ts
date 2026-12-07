@@ -262,7 +262,19 @@ export interface CustomerNumberCounterTable {
   last_value: Generated<number>;
 }
 
+export interface TaxRuleSetTable {
+  id: Generated<string>;
+  tenant_id: string;
+  version: number;
+  valid_from: string;
+  rules: ColumnType<unknown[], string, never>;
+  note: string;
+  approval_id: string | null;
+  created_at: Generated<Date>;
+}
+
 export interface DB {
+  tax_rule_set: TaxRuleSetTable;
   seller_bank_account: SellerBankAccountTable;
   customer: CustomerTable;
   billing_account: BillingAccountTable;

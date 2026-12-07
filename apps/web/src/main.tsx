@@ -17,6 +17,7 @@ import { CatalogList } from './pages/catalog/CatalogList';
 import { CustomerList } from './pages/customers/CustomerList';
 import { CustomerPage } from './pages/customers/CustomerPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { TaxPage } from './pages/tax/TaxPage';
 
 /** Screens that exist; the rest of the navigation shows a placeholder until built. */
 const SCREENS: Record<string, JSX.Element> = {
@@ -24,6 +25,7 @@ const SCREENS: Record<string, JSX.Element> = {
   '/catalog': <CatalogList />,
   '/customers': <CustomerList />,
   '/settings': <SettingsPage />,
+  '/tax': <TaxPage />,
 };
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });
