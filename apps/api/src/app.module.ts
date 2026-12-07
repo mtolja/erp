@@ -11,6 +11,7 @@ import { AdminController } from './admin/admin.controller.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { BankAccountsModule } from './bank-accounts/bank-accounts.module.js';
 import { CustomersModule } from './customers/customers.module.js';
+import { TaxModule } from './tax/tax.module.js';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { CustomersModule } from './customers/customers.module.js';
     CatalogModule,
     BankAccountsModule,
     CustomersModule,
+    TaxModule,
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.LOG_LEVEL ?? 'info',

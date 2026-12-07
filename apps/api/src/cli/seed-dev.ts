@@ -1,5 +1,6 @@
 // Development only: create a tenant and a mock Croatian legal entity, and print TENANT_ID for .env.
 //   pnpm --filter @erp/api seed:dev
+import { LAUNCH_RULES } from '@erp/domain';
 import pg from 'pg';
 
 async function main(): Promise<void> {
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
       console.log('Created demo tenant and legal entity');
     }
     await seedMockCatalogue(client, tenantId);
+    await seedDraftTaxRules(client, tenantId);
     console.log(`TENANT_ID=${tenantId}`);
   } finally {
     await client.end();
@@ -58,6 +60,21 @@ async function seedMockCatalogue(client: pg.Client, tenantId: string): Promise<v
     await client.query(`INSERT INTO kpd_mapping (tenant_id, item_id, kpd_code, valid_from, source) VALUES ($1, $2, $3, '2026-01-01', 'MOCK: draft guess from discovery, not approved')`, [tenantId, id, kpd]);
   }
   console.log(`Created ${MOCK_ITEMS.length} mock catalogue items`);
+}
+
+/**
+ * Dev only: publishes the draft launch rules directly so previews work locally. In production the
+ * first rule set goes through the maker-checker flow (Tax screen, approved by an organization owner).
+ */
+async function seedDraftTaxRules(client: pg.Client, tenantId: string): Promise<void> {
+  const any = await client.query('SELECT 1 FROM tax_rule_set WHERE tenant_id = $1 LIMIT 1', [tenantId]);
+  if (any.rowCount) return;
+  await client.query(`INSERT INTO tax_rule_set (tenant_id, version, valid_from, rules, note) VALUES ($1, 1, '2026-01-01', $2, $3)`, [
+    tenantId,
+    JSON.stringify(LAUNCH_RULES),
+    'MOCK: draft launch pack, not approved by the tax adviser',
+  ]);
+  console.log('Created draft tax rule set version 1');
 }
 
 main().catch((err: unknown) => {
