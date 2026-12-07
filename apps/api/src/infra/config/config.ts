@@ -9,6 +9,20 @@ const schema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(10),
   /** Single issuing tenant at launch (spec §2); multi-tenant routing can come later. */
   TENANT_ID: z.string().uuid().optional(),
+  /** Public base URL of the web app, e.g. https://erp.example.hr (OIDC redirect, links in emails). */
+  APP_BASE_URL: z.string().url().default('http://localhost:5173'),
+  /** Microsoft Entra ID (spec §6). Required unless only break-glass or dev login is used. */
+  ENTRA_TENANT_ID: z.string().optional(),
+  ENTRA_CLIENT_ID: z.string().optional(),
+  ENTRA_CLIENT_SECRET: z.string().optional(),
+  SESSION_TTL_HOURS: z.coerce.number().min(1).max(24).default(8),
+  /** Local development sign-in without Entra. Refused in production. */
+  AUTH_DEV_LOGIN: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** 32 random bytes, base64. Encrypts secrets stored in the database. */
+  SECRETS_KEY: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof schema>;
@@ -20,10 +34,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Invalid configuration: ${issues}`);
   }
-  if (parsed.data.NODE_ENV === 'production' && parsed.data.DATABASE_URL.includes('erp_app:erp_app@')) {
-    throw new Error('Invalid configuration: the development database password cannot be used in production');
+  const c = parsed.data;
+  if (c.NODE_ENV === 'production') {
+    if (c.DATABASE_URL.includes('erp_app:erp_app@')) throw new Error('Invalid configuration: the development database password cannot be used in production');
+    if (c.AUTH_DEV_LOGIN) throw new Error('Invalid configuration: AUTH_DEV_LOGIN cannot be enabled in production');
+    if (!c.SECRETS_KEY) throw new Error('Invalid configuration: SECRETS_KEY is required in production');
+    if (!c.TENANT_ID) throw new Error('Invalid configuration: TENANT_ID is required in production');
+    if (!c.APP_BASE_URL.startsWith('https://')) throw new Error('Invalid configuration: APP_BASE_URL must use https in production');
   }
-  return parsed.data;
+  return c;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
+
+/** Fixed key for local development and tests only; production refuses to start without SECRETS_KEY. */
+export const DEV_SECRETS_KEY = Buffer.alloc(32, 7).toString('base64');
+
+export function secretsKey(c: AppConfig): string {
+  return c.SECRETS_KEY ?? DEV_SECRETS_KEY;
+}
+
+export function entraConfigured(c: AppConfig): boolean {
+  return Boolean(c.ENTRA_TENANT_ID && c.ENTRA_CLIENT_ID && c.ENTRA_CLIENT_SECRET);
+}

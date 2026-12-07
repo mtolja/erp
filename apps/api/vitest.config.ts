@@ -16,6 +16,7 @@ export default defineConfig({
           name: 'integration',
           include: ['test/**/*.test.ts'],
           fileParallelism: false,
+          env: { LOG_LEVEL: 'fatal' },
           testTimeout: 30_000,
           hookTimeout: 60_000,
         },
