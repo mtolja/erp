@@ -77,33 +77,41 @@ export class Money {
   }
 
   /**
-   * Split this amount into parts proportional to `weights`, so that the parts are
-   * rounded to the minor unit and add up exactly to the rounded total (largest remainder).
-   * Used to allocate invoice-level discounts to lines (spec §4.2).
+   * Split this amount into parts proportional to `weights`. Each part is rounded to the minor unit
+   * and the parts always add up exactly to the rounded total. Used to spread an invoice-level
+   * discount over the lines (spec §4.2), so each line keeps a correct VAT base.
+   *
+   * Method ("largest remainder"):
+   *   1. give every part its exact share, rounded down to whole cents;
+   *   2. hand out the cents still missing, one each, to the parts that lost the most when rounding down.
    */
   allocate(weights: readonly DecimalInput[]): Money[] {
     if (weights.length === 0) throw new RangeError('allocate needs at least one weight');
     const places = minorUnits(this.currency);
+    const oneCent = new Decimal(1).dividedBy(new Decimal(10).pow(places));
     const total = roundTo(this.amount, places);
-    const w = weights.map((x) => dec(x));
-    if (w.some((x) => x.isNegative())) throw new RangeError('allocate weights must not be negative');
-    const weightSum = w.reduce((a, b) => a.plus(b), new Decimal(0));
+
+    const weightValues = weights.map((w) => dec(w));
+    if (weightValues.some((w) => w.isNegative())) throw new RangeError('allocate weights must not be negative');
+    const weightSum = weightValues.reduce((sum, w) => sum.plus(w), new Decimal(0));
     if (weightSum.isZero()) throw new RangeError('allocate weights must not all be zero');
-    const unit = new Decimal(1).dividedBy(new Decimal(10).pow(places));
-    const raw = w.map((x) => total.times(x).dividedBy(weightSum));
-    const parts = raw.map((x) => roundTo(x, places, 'DOWN'));
-    let remainder = total.minus(parts.reduce((a, b) => a.plus(b), new Decimal(0)));
-    const sign = remainder.isNegative() ? -1 : 1;
-    const order = raw
-      .map((x, i) => ({ i, frac: x.minus(parts[i]!).abs() }))
-      .sort((a, b) => b.frac.comparedTo(a.frac) || a.i - b.i);
-    let k = 0;
-    while (!remainder.isZero()) {
-      const idx = order[k % order.length]!.i;
-      parts[idx] = parts[idx]!.plus(unit.times(sign));
-      remainder = remainder.minus(unit.times(sign));
-      k++;
+
+    // Step 1: exact shares, rounded towards zero.
+    const exactShares = weightValues.map((w) => total.times(w).dividedBy(weightSum));
+    const parts = exactShares.map((share) => roundTo(share, places, 'DOWN'));
+
+    // Step 2: distribute the leftover cents, biggest rounding loss first (ties: earlier line first).
+    const allocated = parts.reduce((sum, p) => sum.plus(p), new Decimal(0));
+    const leftoverCents = total.minus(allocated).dividedBy(oneCent).abs().toNumber(); // a small whole count, at most weights.length
+    const step = total.isNegative() ? oneCent.negated() : oneCent;
+    const byLoss = exactShares
+      .map((share, index) => ({ index, loss: share.minus(parts[index]!).abs() }))
+      .sort((a, b) => b.loss.comparedTo(a.loss) || a.index - b.index);
+    for (let i = 0; i < leftoverCents; i++) {
+      const target = byLoss[i]!.index;
+      parts[target] = parts[target]!.plus(step);
     }
+
     return parts.map((p) => new Money(p, this.currency));
   }
 
