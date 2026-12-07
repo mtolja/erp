@@ -11,7 +11,10 @@ export interface NavGroup {
 
 /** Phase 1 navigation, following the mockups; Phase 2+ screens are added when built. */
 export const NAV: NavGroup[] = [
-  { hr: 'Pregled', en: 'Overview', items: [{ path: '/', hr: 'Nadzorna ploča', en: 'Dashboard' }] },
+  { hr: 'Pregled', en: 'Overview', items: [
+      { path: '/', hr: 'Nadzorna ploča', en: 'Dashboard' },
+      { path: '/approvals', hr: 'Odobrenja', en: 'Approvals' },
+    ] },
   {
     hr: 'Prodaja i naplata',
     en: 'Order to cash',

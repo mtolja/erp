@@ -3,7 +3,7 @@ import '@fontsource/inter/600.css';
 import '@fontsource/space-grotesk/700.css';
 import './styles.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode } from 'react';
+import { StrictMode, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/auth';
@@ -11,6 +11,15 @@ import { I18nProvider } from './i18n/i18n';
 import { Shell } from './layout/Shell';
 import { NAV } from './layout/nav';
 import { Placeholder } from './pages/Placeholder';
+import { ApprovalsPage } from './pages/approvals/ApprovalsPage';
+import { CatalogItemPage } from './pages/catalog/CatalogItemPage';
+import { CatalogList } from './pages/catalog/CatalogList';
+
+/** Screens that exist; the rest of the navigation shows a placeholder until built. */
+const SCREENS: Record<string, JSX.Element> = {
+  '/approvals': <ApprovalsPage />,
+  '/catalog': <CatalogList />,
+};
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });
 
@@ -23,8 +32,9 @@ createRoot(document.getElementById('root')!).render(
           <Routes>
             <Route element={<Shell />}>
               {NAV.flatMap((g) => g.items).map((i) => (
-                <Route key={i.path} path={i.path} element={<Placeholder hr={i.hr} en={i.en} />} />
+                <Route key={i.path} path={i.path} element={SCREENS[i.path] ?? <Placeholder hr={i.hr} en={i.en} />} />
               ))}
+              <Route path="/catalog/:id" element={<CatalogItemPage />} />
             </Route>
           </Routes>
         </BrowserRouter>
