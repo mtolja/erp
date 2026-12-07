@@ -14,6 +14,7 @@ import { Placeholder } from './pages/Placeholder';
 import { ApprovalsPage } from './pages/approvals/ApprovalsPage';
 import { CatalogItemPage } from './pages/catalog/CatalogItemPage';
 import { CatalogList } from './pages/catalog/CatalogList';
+import { ContractPage } from './pages/contracts/ContractPage';
 import { CustomerList } from './pages/customers/CustomerList';
 import { CustomerPage } from './pages/customers/CustomerPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
@@ -43,6 +44,7 @@ createRoot(document.getElementById('root')!).render(
               ))}
               <Route path="/catalog/:id" element={<CatalogItemPage />} />
               <Route path="/customers/:id" element={<CustomerPage />} />
+              <Route path="/contracts/:id" element={<ContractPage />} />
             </Route>
           </Routes>
         </BrowserRouter>
