@@ -11,7 +11,9 @@ import { invoiceDocDefinition, type PdfImages } from './invoice-pdf.js';
 import { docLanguage, label } from './labels.js';
 import { renderPdf } from './pdf.renderer.js';
 import { DEFAULT_TEMPLATE } from './template-settings.js';
-import { NotFoundError } from '../common/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../common/errors.js';
+import { checkHrEInvoice, type EInvoiceProblem } from './ubl/hr-checks.js';
+import { invoiceUbl } from './ubl/invoice-ubl.js';
 
 export interface RenderedPdf {
   bytes: Buffer;
@@ -41,13 +43,13 @@ export class DocumentsService {
     if (!inv) throw new NotFoundError('Invoice', invoiceId);
 
     if (inv.status === 'issued') {
-      const stored = await this.storedPdf(invoiceId);
+      const stored = await this.stored(invoiceId, 'pdf');
       if (stored) return { bytes: stored.bytes, fileName: fileNameFor(inv.number), preview: false, artifact: { version: stored.version, sha256: stored.sha256 } };
       const doc = inv.snapshot as unknown as InvoiceDocument;
       // Snapshots frozen before templates existed print with the built-in defaults.
       doc.template ??= DEFAULT_TEMPLATE;
       const bytes = await this.render(doc, false);
-      const artifact = await this.storeOriginal(invoiceId, bytes);
+      const artifact = await this.storeOriginal(invoiceId, 'pdf', bytes, 'application/pdf');
       return { bytes: artifact.bytes, fileName: fileNameFor(inv.number), preview: false, artifact: { version: artifact.version, sha256: artifact.sha256 } };
     }
 
@@ -55,6 +57,37 @@ export class DocumentsService {
     // Trying another layout on a preview is how a person compares them (mockup "PDF preview").
     if (opts.layout) doc.template = { ...doc.template, layout: opts.layout };
     return { bytes: await this.render(doc, true), fileName: `preview-${invoiceId.slice(0, 8)}.pdf`, preview: true, artifact: null };
+  }
+
+  /**
+   * The Croatian e-invoice (UBL 2.1) of an issued invoice, with the issued PDF embedded. Generated
+   * once and stored, like the PDF. Refused with the list of problems when the pre-checks fail.
+   */
+  async invoiceUbl(invoiceId: string): Promise<{ xml: Buffer; fileName: string; sha256: string; version: number }> {
+    const { trx } = ctx();
+    const inv = await trx.selectFrom('invoice').select(['status', 'snapshot', 'number']).where('id', '=', invoiceId).executeTakeFirst();
+    if (!inv) throw new NotFoundError('Invoice', invoiceId);
+    if (inv.status !== 'issued') throw new ConflictError('An e-invoice exists only for issued invoices', 'not_issued');
+    const fileName = fileNameFor(inv.number).replace(/\.pdf$/, '.xml');
+    const stored = await this.stored(invoiceId, 'ubl');
+    if (stored) return { xml: stored.bytes, fileName, sha256: stored.sha256, version: stored.version };
+
+    const doc = inv.snapshot as unknown as InvoiceDocument;
+    const problems = checkHrEInvoice(doc);
+    if (problems.length) throw new ValidationError(`The e-invoice cannot be created: ${problems.map((p) => p.message).join('; ')}`, problems, 'e_invoice_invalid');
+    const pdf = await this.invoicePdf(invoiceId);
+    const xml = Buffer.from(invoiceUbl(doc, { pdf: { bytes: pdf.bytes, fileName: pdf.fileName } }), 'utf8');
+    const artifact = await this.storeOriginal(invoiceId, 'ubl', xml, 'application/xml');
+    this.log.log({ msg: 'e-invoice generated', number: inv.number, bytes: xml.length, sha256: artifact.sha256 });
+    return { xml: artifact.bytes, fileName, sha256: artifact.sha256, version: artifact.version };
+  }
+
+  /** Pre-checks for the Croatian e-invoice, without generating it (for screens and the MER sender). */
+  async eInvoiceProblems(invoiceId: string): Promise<EInvoiceProblem[]> {
+    const inv = await ctx().trx.selectFrom('invoice').select(['status', 'snapshot']).where('id', '=', invoiceId).executeTakeFirst();
+    if (!inv) throw new NotFoundError('Invoice', invoiceId);
+    if (inv.status !== 'issued') return [{ code: 'not_issued', message: 'Only issued invoices can be sent' }];
+    return checkHrEInvoice(inv.snapshot as unknown as InvoiceDocument);
   }
 
   /** Stored PDF versions of an issued invoice, newest first (metadata only). */
@@ -76,21 +109,21 @@ export class DocumentsService {
     return bytes;
   }
 
-  private async storedPdf(invoiceId: string) {
-    return ctx().trx.selectFrom('document_artifact').select(['version', 'sha256', 'bytes']).where('invoice_id', '=', invoiceId).where('kind', '=', 'pdf').orderBy('version', 'desc').executeTakeFirst();
+  private async stored(invoiceId: string, kind: 'pdf' | 'ubl') {
+    return ctx().trx.selectFrom('document_artifact').select(['version', 'sha256', 'bytes']).where('invoice_id', '=', invoiceId).where('kind', '=', kind).orderBy('version', 'desc').executeTakeFirst();
   }
 
   /** Two first downloads at once both render; the first insert wins and both return that file. */
-  private async storeOriginal(invoiceId: string, bytes: Buffer) {
+  private async storeOriginal(invoiceId: string, kind: 'pdf' | 'ubl', bytes: Buffer, mediaType: string) {
     const c = ctx();
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     await c.trx
       .insertInto('document_artifact')
-      .values({ tenant_id: c.tenantId, invoice_id: invoiceId, kind: 'pdf', version: 1, media_type: 'application/pdf', sha256, bytes, reason: 'original', created_by: c.actor.type === 'user' ? c.actor.id : null })
+      .values({ tenant_id: c.tenantId, invoice_id: invoiceId, kind, version: 1, media_type: mediaType, sha256, bytes, reason: 'original', created_by: c.actor.type === 'user' ? c.actor.id : null })
       .onConflict((oc) => oc.columns(['invoice_id', 'kind', 'version']).doNothing())
       .execute();
-    const stored = await this.storedPdf(invoiceId);
-    if (!stored) throw new Error(`PDF for invoice ${invoiceId} was not stored`);
+    const stored = await this.stored(invoiceId, kind);
+    if (!stored) throw new Error(`${kind} for invoice ${invoiceId} was not stored`);
     return stored;
   }
 }

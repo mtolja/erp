@@ -30,6 +30,10 @@ export interface InvoiceDocument {
   buyer: { number: string; legalName: string; country: string; oib: string | null; vatId: string | null; taxId: string | null; street: string; postalCode: string; city: string };
   billingAccount: { code: string; name: string } | null;
   template: TemplateSnapshot;
+  /** Who issued it, as Croatian e-invoices name an operator (HR-BT-4/5). Absent on previews and on snapshots before PR 12. */
+  operator?: { oib: string; name: string } | null;
+  /** The document this one corrects (storno, credit note), for the UBL billing reference (BG-3). */
+  correctionOf?: { number: string; issueDate: string } | null;
   lines: {
     position: number;
     itemCode: string;
@@ -43,6 +47,11 @@ export interface InvoiceDocument {
     lineDiscountPercent: string | null;
     lineDiscountAmount: string;
     netAmount: string;
+    /** This line's share of invoice-level discounts; taxableAmount = netAmount - invoiceDiscount. */
+    invoiceDiscount: string;
+    taxableAmount: string;
+    explanation: string;
+    exemptionCode?: string | null;
     servicePeriod: { start: string; end: string };
     vatCategory: string | null;
     vatRate: string | null;
