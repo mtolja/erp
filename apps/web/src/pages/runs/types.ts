@@ -38,6 +38,7 @@ export interface InvoiceDetail {
   runId: string | null;
   groupId: string;
   kind: InvoiceSummary['kind'];
+  documentType: 'invoice' | 'storno' | 'credit_note';
   status: string;
   customerId: string;
   customerName: string;

@@ -18,6 +18,7 @@ import { NumberingModule } from './numbering/numbering.module.js';
 import { DeliveryModule } from './delivery/delivery.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
 import { TemplatesModule } from './documents/templates.module.js';
+import { CorrectionsModule } from './corrections/corrections.module.js';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { TemplatesModule } from './documents/templates.module.js';
     InvoiceRunsModule,
     NumberingModule,
     TemplatesModule,
+    CorrectionsModule,
     DocumentsModule,
     DeliveryModule,
     LoggerModule.forRoot({

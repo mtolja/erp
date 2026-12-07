@@ -187,7 +187,7 @@ function totals(doc: InvoiceDocument, lang: DocLanguage, L: Layout, money: (v: s
   }
   rows.push([label('net', lang), money(doc.lineNetTotal), false]);
   rows.push([label('vat', lang), money(doc.taxTotal), false]);
-  rows.push([label('total', lang), money(doc.grandTotal), true]);
+  rows.push([label(doc.correctionOf ? 'correctionTotal' : 'total', lang), money(doc.grandTotal), true]);
   return {
     columns: [
       { text: '', width: '*' },
@@ -228,6 +228,7 @@ function terms(doc: InvoiceDocument, lang: DocLanguage, L: Layout): Content[] {
 }
 
 function payment(doc: InvoiceDocument, images: PdfImages, lang: DocLanguage, L: Layout, money: (v: string) => string): Content {
+  if (doc.correctionOf) return correctionBox(doc, lang);
   const bank = doc.sellerBankAccount;
   const ref = doc.paymentReference ? `${doc.paymentReference.model} ${doc.paymentReference.reference}` : `(${label('notNumbered', lang)})`;
   const text: Column = {
@@ -237,6 +238,7 @@ function payment(doc: InvoiceDocument, images: PdfImages, lang: DocLanguage, L: 
       { text: bank ? `${label('payTo', lang)} ${formatIban(bank.iban)} (${bank.bank}, BIC ${bank.bic})` : '' },
       { text: `${label('reference', lang)}: ${ref}` },
       { text: `${label('amount', lang)}: ${money(doc.grandTotal)}` },
+      doc.replaces ? { text: `${label('replaces', lang)} ${doc.replaces.number}. ${label('correctionReason', lang)}: ${doc.replaces.reason}`, margin: [0, 4, 0, 0] } : '',
     ],
   };
   const columns: Column[] = [];
@@ -248,6 +250,21 @@ function payment(doc: InvoiceDocument, images: PdfImages, lang: DocLanguage, L: 
   columns.push(text);
   return {
     table: { widths: ['*'], body: [[{ columns, margin: [6, 6, 6, 6] } as TableCell]] },
+    layout: { hLineColor: () => RULE, vLineColor: () => RULE, hLineWidth: () => 0.6, vLineWidth: () => 0.6 },
+    margin: [0, 10, 0, 0],
+    unbreakable: true,
+  };
+}
+
+/** A storno or credit note is not paid: it names the corrected invoice and why, instead of payment details. */
+function correctionBox(doc: InvoiceDocument, lang: DocLanguage): Content {
+  const lines: Content[] = [
+    { text: `${label('corrects', lang)} ${doc.correctionOf!.number} (${formatDate(doc.correctionOf!.issueDate, lang)})`, bold: true },
+    doc.correction ? { text: `${label('correctionReason', lang)}: ${doc.correction.reason}` } : '',
+    { text: label('correctionNoPayment', lang) },
+  ];
+  return {
+    table: { widths: ['*'], body: [[{ stack: lines, margin: [6, 6, 6, 6] } as TableCell]] },
     layout: { hLineColor: () => RULE, vLineColor: () => RULE, hLineWidth: () => 0.6, vLineWidth: () => 0.6 },
     margin: [0, 10, 0, 0],
     unbreakable: true,
