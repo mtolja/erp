@@ -1,5 +1,5 @@
 import { ArgumentsHost, Catch, HttpException, Logger, type ExceptionFilter } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AppError } from './errors.js';
 
 /** Uniform error body: { error: { code, message, details? } }. Unknown errors never leak internals. */
@@ -8,27 +8,37 @@ export class AppExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger('Errors');
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const res = host.switchToHttp().getResponse<Response>();
+    const http = host.switchToHttp();
+    const res = http.getResponse<Response>();
+    const req = http.getRequest<Request>();
+    // Quote this ID when reporting a problem: it finds the request's log lines and audit events.
+    const correlationId = String(req.id ?? '');
+    const send = (status: number, code: string, message: string, details?: unknown): void => {
+      res.status(status).json({ error: { code, message, details, correlationId } });
+    };
+
     if (exception instanceof AppError) {
-      res.status(exception.status).json({ error: { code: exception.code, message: exception.message, details: exception.details } });
+      if (exception.status >= 500) this.logger.error({ err: exception, correlationId }, exception.message);
+      send(exception.status, exception.code, exception.message, exception.details);
       return;
     }
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
-      res.status(status).json({ error: { code: `http_${status}`, message: exception.message } });
+      send(status, `http_${status}`, exception.message);
       return;
     }
-    // PostgreSQL privilege/immutability guards surface as 403, unique violations as 409.
-    const pgCode = (exception as { code?: string }).code;
-    if (pgCode === '42501') {
-      res.status(403).json({ error: { code: 'forbidden', message: 'The database refused this change' } });
+    // PostgreSQL guards: privilege/immutability triggers -> 403, unique violations -> 409.
+    const pgError = exception as { code?: string; message?: string; constraint?: string };
+    if (pgError.code === '42501') {
+      this.logger.warn({ correlationId, reason: pgError.message }, 'Database refused a change');
+      send(403, 'forbidden', `The database refused this change: ${pgError.message ?? ''}`.trim());
       return;
     }
-    if (pgCode === '23505') {
-      res.status(409).json({ error: { code: 'duplicate', message: 'A record with the same identity already exists' } });
+    if (pgError.code === '23505') {
+      send(409, 'duplicate', 'A record with the same identity already exists', { constraint: pgError.constraint });
       return;
     }
-    this.logger.error(exception);
-    res.status(500).json({ error: { code: 'internal_error', message: 'Unexpected error' } });
+    this.logger.error({ err: exception, correlationId }, 'Unhandled error');
+    send(500, 'internal_error', `Unexpected error. Quote reference ${correlationId} when reporting it.`);
   }
 }
