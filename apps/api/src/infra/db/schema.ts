@@ -6,6 +6,8 @@ type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 /** JSONB: read as an object, written as a JSON string (JSON.stringify). */
 type Json = ColumnType<Record<string, unknown>, string, string>;
 type JsonWithDefault = ColumnType<Record<string, unknown>, string | undefined, string>;
+type JsonArray = ColumnType<unknown[], string, string>;
+type JsonArrayWithDefault = ColumnType<unknown[], string | undefined, string>;
 type NullableJson = ColumnType<Record<string, unknown> | null, string | null, string | null>;
 
 export interface TenantTable {
@@ -336,7 +338,86 @@ export interface ContractDiscountTable {
   created_at: Generated<Date>;
 }
 
+export interface InvoiceRunTable {
+  id: Generated<string>;
+  tenant_id: string;
+  billing_month: string;
+  invoice_date: string;
+  status: Generated<'calculated' | 'pending_approval' | 'finalized' | 'cancelled'>;
+  calculated_at: Generated<Date>;
+  created_by: string | null;
+  approval_id: string | null;
+  finalized_at: Date | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface InvoiceTable {
+  id: Generated<string>;
+  tenant_id: string;
+  run_id: string | null;
+  group_id: string;
+  kind: 'combined' | 'licences' | 'services';
+  document_type: Generated<'invoice' | 'credit_note' | 'storno'>;
+  status: Generated<'preview' | 'issued'>;
+  customer_id: string;
+  billing_account_id: string;
+  contract_id: string | null;
+  currency: string;
+  language: string;
+  invoice_date: string;
+  due_date: string;
+  service_period_start: string;
+  service_period_end: string;
+  contract_number: string | null;
+  po_number: string | null;
+  line_net_total: string;
+  tax_total: string;
+  grand_total: string;
+  tax_breakdown: JsonArray;
+  discounts: JsonArrayWithDefault;
+  legal_texts: JsonArrayWithDefault;
+  problems: JsonArrayWithDefault;
+  created_at: Generated<Date>;
+}
+
+export interface InvoiceLineTable {
+  id: Generated<string>;
+  tenant_id: string;
+  invoice_id: string;
+  position: number;
+  source_type: 'recurring' | 'one_time' | 'usage';
+  contract_line_id: string | null;
+  one_time_charge_id: string | null;
+  item_id: string;
+  item_code: string;
+  name: string;
+  note: Generated<string>;
+  unit_code: string;
+  quantity: string;
+  unit_price: string;
+  fraction: Generated<string>;
+  gross_amount: string;
+  line_discount_percent: string | null;
+  line_discount_amount: Generated<string>;
+  net_amount: string;
+  invoice_discount: Generated<string>;
+  taxable_amount: string;
+  service_period_start: string;
+  service_period_end: string;
+  explanation: string;
+  wht_type: string;
+  vat_category: 'S' | 'AE' | 'E' | 'Z' | 'O' | null;
+  vat_rate: string | null;
+  exemption_code: string | null;
+  tax_decision: Json;
+  kpd_code: string | null;
+}
+
 export interface DB {
+  invoice_run: InvoiceRunTable;
+  invoice: InvoiceTable;
+  invoice_line: InvoiceLineTable;
   contract: ContractTable;
   contract_line: ContractLineTable;
   one_time_charge: OneTimeChargeTable;

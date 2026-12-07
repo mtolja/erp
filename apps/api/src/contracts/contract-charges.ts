@@ -23,12 +23,14 @@ export interface ItemFacts {
   whtType: string;
   groupingCategory: string;
   serviceClass: string;
+  unitCode: string;
 }
 
-export type RecurringChargeView = RecurringCharge & ItemFacts & { priceSource: 'contract' | 'catalogue' };
+export type RecurringChargeView = RecurringCharge & ItemFacts & { priceSource: 'contract' | 'catalogue'; note: string };
 export interface OneTimeChargeView extends ItemFacts {
   chargeId: string;
   chargeDate: string;
+  note: string;
   quantity: string;
   unitPrice: string;
   discountPercent: string | null;
@@ -81,6 +83,8 @@ export class ContractCharges {
       for (const line of lines) {
         const active = overlap(period, line.start_date, line.end_date);
         if (!active) continue;
+        // Already on an issued invoice (the run sets billed_through when it finalizes).
+        if (line.billed_through && active.end <= line.billed_through) continue;
         const item = items.get(line.item_id)!;
         this.checkActive(item, active.start, problems);
         let unitPrice = line.unit_price;
@@ -101,7 +105,7 @@ export class ContractCharges {
           contract.proration,
           currency,
         );
-        if (charge) recurring.push({ ...charge, ...item, priceSource });
+        if (charge) recurring.push({ ...charge, ...item, priceSource, note: line.note });
       }
     }
 
@@ -124,7 +128,7 @@ export class ContractCharges {
         priceSource = 'catalogue';
       }
       const a = oneTimeAmounts(c.quantity, unitPrice, c.discount_percent, currency);
-      oneTime.push({ chargeId: c.id, chargeDate: c.charge_date, quantity: c.quantity, unitPrice, discountPercent: c.discount_percent, grossAmount: a.gross, discountAmount: a.discount, netAmount: a.net, explanation: a.explanation, priceSource, ...item });
+      oneTime.push({ chargeId: c.id, chargeDate: c.charge_date, note: c.note, quantity: c.quantity, unitPrice, discountPercent: c.discount_percent, grossAmount: a.gross, discountAmount: a.discount, netAmount: a.net, explanation: a.explanation, priceSource, ...item });
     }
 
     const inForce = discountsInPeriod(
@@ -182,11 +186,11 @@ export class ContractCharges {
     const rows = await ctx()
       .trx.selectFrom('catalog_item as i')
       .leftJoin('catalog_item_translation as t', (j) => j.onRef('t.item_id', '=', 'i.id').on('t.lang', '=', 'hr'))
-      .select(['i.id', 'i.code', 'i.wht_type', 'i.grouping_category', 'i.service_class', 'i.status', 'i.active_from', 'i.active_to', 't.name'])
+      .select(['i.id', 'i.code', 'i.wht_type', 'i.grouping_category', 'i.service_class', 'i.unit_code', 'i.status', 'i.active_from', 'i.active_to', 't.name'])
       .where('i.id', 'in', [...new Set(ids)])
       .execute();
     for (const r of rows) {
-      map.set(r.id, { itemId: r.id, itemCode: r.code, itemName: r.name ?? r.code, whtType: r.wht_type, groupingCategory: r.grouping_category, serviceClass: r.service_class, status: r.status, activeFrom: r.active_from, activeTo: r.active_to });
+      map.set(r.id, { itemId: r.id, itemCode: r.code, itemName: r.name ?? r.code, whtType: r.wht_type, groupingCategory: r.grouping_category, serviceClass: r.service_class, unitCode: r.unit_code, status: r.status, activeFrom: r.active_from, activeTo: r.active_to });
     }
     return map;
   }

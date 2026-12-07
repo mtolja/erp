@@ -17,6 +17,9 @@ import { CatalogList } from './pages/catalog/CatalogList';
 import { ContractPage } from './pages/contracts/ContractPage';
 import { CustomerList } from './pages/customers/CustomerList';
 import { CustomerPage } from './pages/customers/CustomerPage';
+import { InvoicePreviewPage } from './pages/runs/InvoicePreviewPage';
+import { RunPage } from './pages/runs/RunPage';
+import { RunsPage } from './pages/runs/RunsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { TaxPage } from './pages/tax/TaxPage';
 
@@ -25,6 +28,7 @@ const SCREENS: Record<string, JSX.Element> = {
   '/approvals': <ApprovalsPage />,
   '/catalog': <CatalogList />,
   '/customers': <CustomerList />,
+  '/runs': <RunsPage />,
   '/settings': <SettingsPage />,
   '/tax': <TaxPage />,
 };
@@ -45,6 +49,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/catalog/:id" element={<CatalogItemPage />} />
               <Route path="/customers/:id" element={<CustomerPage />} />
               <Route path="/contracts/:id" element={<ContractPage />} />
+              <Route path="/runs/:id" element={<RunPage />} />
+              <Route path="/invoices/:id" element={<InvoicePreviewPage />} />
             </Route>
           </Routes>
         </BrowserRouter>
