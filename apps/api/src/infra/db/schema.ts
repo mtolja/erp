@@ -102,7 +102,46 @@ export interface ApprovalRequestTable {
   decision_note: string | null;
 }
 
+export interface SessionTable {
+  token_hash: Buffer;
+  tenant_id: string;
+  user_id: string;
+  roles: string[];
+  mfa: boolean;
+  method: 'entra' | 'break_glass' | 'dev';
+  csrf_token: string;
+  created_at: Generated<Date>;
+  last_seen_at: ColumnType<Date, Date | undefined, Date>;
+  expires_at: Timestamp;
+  revoked_at: Timestamp | null;
+  ip: string | null;
+  user_agent: string | null;
+}
+
+export interface OidcLoginTable {
+  state: string;
+  tenant_id: string;
+  code_verifier: string;
+  nonce: string;
+  return_to: Generated<string>;
+  created_at: Generated<Date>;
+}
+
+export interface BreakGlassCredentialTable {
+  user_id: string;
+  tenant_id: string;
+  password_hash: string;
+  totp_secret_enc: string;
+  failed_attempts: Generated<number>;
+  locked_until: Timestamp | null;
+  last_totp_step: string | null;
+  created_at: Generated<Date>;
+}
+
 export interface DB {
+  user_session: SessionTable;
+  oidc_login: OidcLoginTable;
+  break_glass_credential: BreakGlassCredentialTable;
   tenant: TenantTable;
   legal_entity: LegalEntityTable;
   role: RoleTable;
