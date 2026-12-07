@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { checkClassification, dayBefore, type ChargeType, type SupplyType, type WhtType } from '@erp/domain';
+import { checkClassification, checkRatingRule, dayBefore, RatingRuleError, type ChargeType, type SupplyType, type Tier, type WhtType } from '@erp/domain';
 import { ApprovalsService, type ApprovalRequestView } from '../approvals/approvals.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../common/errors.js';
@@ -21,7 +21,18 @@ const REQUIRED_LANGUAGES = ['hr', 'en'];
 
 type ActivatePayload = { itemId: string; activeFrom: string };
 type ClassificationPayload = { itemId: string; serviceClass: string; supplyType: SupplyType; whtType: WhtType };
-type PricePayload = { itemId: string; currency: string; unitPrice: string; billingPeriod: 'month' | 'quarter' | 'year' | null; priceBook: string; validFrom: string };
+type PricePayload = {
+  itemId: string;
+  currency: string;
+  unitPrice: string;
+  billingPeriod: 'month' | 'quarter' | 'year' | null;
+  priceBook: string;
+  validFrom: string;
+  /** Usage items only; absent in requests made before tiers existed. */
+  tiers?: Tier[] | null;
+  tierMode?: 'graduated' | 'volume';
+  quantityRounding?: 'none' | 'up';
+};
 type KpdPayload = { itemId: string; kpdCode: string; kpdVersion: string; validFrom: string; source: string };
 
 /**
@@ -77,7 +88,19 @@ export class CatalogChangeRequests implements OnModuleInit {
           .execute();
         await c.trx
           .insertInto('price_version')
-          .values({ tenant_id: c.tenantId, item_id: p.itemId, price_book: p.priceBook, currency: p.currency, unit_price: p.unitPrice, billing_period: p.billingPeriod, valid_from: p.validFrom, approval_id: req.id })
+          .values({
+            tenant_id: c.tenantId,
+            item_id: p.itemId,
+            price_book: p.priceBook,
+            currency: p.currency,
+            unit_price: p.unitPrice,
+            billing_period: p.billingPeriod,
+            valid_from: p.validFrom,
+            approval_id: req.id,
+            tiers: p.tiers ? JSON.stringify(p.tiers) : null,
+            tier_mode: p.tierMode ?? 'graduated',
+            quantity_rounding: p.quantityRounding ?? 'none',
+          })
           .execute();
         await this.audit.record({ action: 'catalog.price.added', entityType: 'catalog_item', entityId: p.itemId, before: req.currentValue, after: p, metadata: { approvalId: req.id } });
       },
@@ -131,6 +154,13 @@ export class CatalogChangeRequests implements OnModuleInit {
     if (item.status === 'retired') throw new ConflictError('A retired item cannot get a new price', 'item_retired');
     if (item.charge_type === 'recurring' && !input.billingPeriod) throw new ValidationError('A recurring item needs a billing period (month, quarter or year)');
     if (item.charge_type !== 'recurring' && input.billingPeriod) throw new ValidationError('Only recurring items have a billing period');
+    if (item.charge_type !== 'usage' && (input.tiers || input.quantityRounding !== 'none')) throw new ValidationError('Tiers and quantity rounding are for usage items only', undefined, 'tiers_not_usage');
+    try {
+      checkRatingRule({ tiers: input.tiers, unitPrice: input.unitPrice, includedQuantity: '0', minimumCharge: null });
+    } catch (e) {
+      if (e instanceof RatingRuleError) throw new ValidationError(e.message, undefined, e.code);
+      throw e;
+    }
     const current = await ctx()
       .trx.selectFrom('price_version')
       .select(['unit_price', 'valid_from', 'valid_to', 'billing_period'])
@@ -139,7 +169,7 @@ export class CatalogChangeRequests implements OnModuleInit {
       .where('currency', '=', input.currency)
       .orderBy('valid_from', 'desc')
       .executeTakeFirst();
-    const payload: PricePayload = { itemId, currency: input.currency, unitPrice: input.unitPrice, billingPeriod: input.billingPeriod, priceBook: input.priceBook, validFrom: input.validFrom };
+    const payload: PricePayload = { itemId, currency: input.currency, unitPrice: input.unitPrice, billingPeriod: input.billingPeriod, priceBook: input.priceBook, validFrom: input.validFrom, tiers: input.tiers, tierMode: input.tierMode, quantityRounding: input.quantityRounding };
     return this.approvals.request({
       kind: CATALOG_PRICE,
       entityType: 'catalog_item',

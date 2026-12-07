@@ -30,3 +30,9 @@ export function ctx(): RequestContext {
 export function maybeCtx(): RequestContext | undefined {
   return storage.getStore();
 }
+
+/** The signed-in user of the current context, or null for the system and API clients. */
+export function userId(): string | null {
+  const c = ctx();
+  return c.actor.type === 'user' ? c.actor.id : null;
+}

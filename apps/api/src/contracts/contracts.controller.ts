@@ -4,7 +4,7 @@ import { READ_ALL_ROLES, Roles } from '../auth/decorators.js';
 import { parse } from '../common/validation.js';
 import { ContractCharges } from './contract-charges.js';
 import { ContractChangeRequests } from './contract.changes.js';
-import { activationSchema, amendmentRequestSchema, chargeSchema, createContractSchema, discountSchema, lineSchema, monthSchema, poSchema, updateDraftSchema } from './contracts.schemas.js';
+import { activationSchema, amendmentRequestSchema, chargeSchema, createContractSchema, discountSchema, usageLineSchema, lineSchema, monthSchema, poSchema, updateDraftSchema } from './contracts.schemas.js';
 import { ContractsService } from './contracts.service.js';
 
 const EDITORS = ['billing_admin', 'billing_operator', 'org_owner'];
@@ -77,6 +77,18 @@ export class ContractsController {
   @Delete(':id/charges/:childId')
   removeCharge(@Param('id', ParseUUIDPipe) id: string, @Param('childId', ParseUUIDPipe) childId: string) {
     return this.contracts.removeFromDraft(id, 'one_time_charge', childId);
+  }
+
+  @Roles(...EDITORS)
+  @Post(':id/usage-lines')
+  addUsage(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    return this.contracts.addUsageToDraft(id, parse(usageLineSchema, body));
+  }
+
+  @Roles(...EDITORS)
+  @Delete(':id/usage-lines/:childId')
+  removeUsage(@Param('id', ParseUUIDPipe) id: string, @Param('childId', ParseUUIDPipe) childId: string) {
+    return this.contracts.removeFromDraft(id, 'contract_usage_line', childId);
   }
 
   @Roles(...EDITORS)

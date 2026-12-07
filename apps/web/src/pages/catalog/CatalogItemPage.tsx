@@ -126,9 +126,20 @@ function PricesTab({ item }: { item: CatalogItemDetail }) {
   const periodLabel = (p: string | null) => (p ? ({ month: L('mjesečno', 'monthly'), quarter: L('tromjesečno', 'quarterly'), year: L('godišnje', 'yearly') } as Record<string, string>)[p] ?? p : '—');
   const { hasRole } = useAuth();
   const [f, setF] = useState({ currency: 'EUR', unitPrice: '', billingPeriod: item.chargeType === 'recurring' ? 'month' : '', validFrom: '', reason: '' });
+  // Usage items only: optional tiers, one per row as "up to" and price, the last row "*" (no limit).
+  const [usage, setUsage] = useState({ tiersText: '', tierMode: 'graduated', quantityRounding: 'none' });
+  const isUsage = item.chargeType === 'usage';
   const request = useItemMutation(item.id, () =>
-    api.post(`/api/catalog/items/${item.id}/price-requests`, { ...f, billingPeriod: f.billingPeriod || null }),
+    api.post(`/api/catalog/items/${item.id}/price-requests`, {
+      ...f,
+      billingPeriod: f.billingPeriod || null,
+      ...(isUsage ? { tiers: parseTiers(usage.tiersText), tierMode: usage.tierMode, quantityRounding: usage.quantityRounding } : {}),
+    }),
   );
+  const tierText = (p: CatalogItemDetail['prices'][number]) =>
+    p.tiers
+      ? `${p.tierMode === 'volume' ? L('količinski', 'volume') : L('stupnjevano', 'graduated')}: ${p.tiers.map((t) => `${t.upTo ? `≤ ${formatDecimal(t.upTo, lang)}` : L('dalje', 'above')} ${formatDecimal(t.unitPrice, lang)}`).join(' · ')}`
+      : formatDecimal(p.unitPrice, lang);
   const submit = (e: FormEvent) => { e.preventDefault(); request.mutate(undefined); };
   return (
     <>
@@ -137,7 +148,7 @@ function PricesTab({ item }: { item: CatalogItemDetail }) {
           <thead><tr><th>{L('Cjenik', 'Price book')}</th><th>{L('Valuta', 'Currency')}</th><th className="r">{L('Jedinična cijena', 'Unit price')}</th><th>{L('Razdoblje', 'Period')}</th><th>{L('Vrijedi od', 'Valid from')}</th><th>{L('Vrijedi do', 'Valid to')}</th></tr></thead>
           <tbody>
             {item.prices.map((p) => (
-              <tr key={p.id}><td>{p.priceBook}</td><td>{p.currency}</td><td className="r">{formatDecimal(p.unitPrice, lang)}</td><td>{periodLabel(p.billingPeriod)}</td><td>{p.validFrom}</td><td>{p.validTo ?? '—'}</td></tr>
+              <tr key={p.id}><td>{p.priceBook}</td><td>{p.currency}</td><td className="r">{tierText(p)}{p.quantityRounding === 'up' && <div style={{ color: 'var(--mute)', fontSize: 12 }}>{L('započete jedinice zaokružene naviše', 'started units rounded up')}</div>}</td><td>{periodLabel(p.billingPeriod)}</td><td>{p.validFrom}</td><td>{p.validTo ?? '—'}</td></tr>
             ))}
             {item.prices.length === 0 && <tr><td colSpan={6}>{L('Još nema cijene.', 'No price yet.')}</td></tr>}
           </tbody>
@@ -161,6 +172,25 @@ function PricesTab({ item }: { item: CatalogItemDetail }) {
                 </select>
               </Field>
             )}
+            {isUsage && (
+              <>
+                <Field label={L('Razredi (neobavezno)', 'Tiers (optional)')} hint={L('Red po razredu: "do cijena", zadnji red "* cijena". Npr. 1000 0.05 i * 0.03', 'One row per tier: "up-to price", last row "* price". E.g. 1000 0.05 and * 0.03')}>
+                  <textarea style={{ ...inputStyle, minHeight: 70, fontFamily: 'monospace' }} value={usage.tiersText} onChange={(e) => setUsage({ ...usage, tiersText: e.target.value })} />
+                </Field>
+                <Field label={L('Način razreda', 'Tier mode')} hint={L('Stupnjevano: svaki razred svoje jedinice. Količinski: cijela količina po jednom razredu.', 'Graduated: each tier prices its own units. Volume: the whole quantity at one tier.')}>
+                  <select style={inputStyle} value={usage.tierMode} onChange={(e) => setUsage({ ...usage, tierMode: e.target.value })}>
+                    <option value="graduated">{L('stupnjevano', 'graduated')}</option>
+                    <option value="volume">{L('količinski', 'volume')}</option>
+                  </select>
+                </Field>
+                <Field label={L('Zaokruživanje količine', 'Quantity rounding')}>
+                  <select style={inputStyle} value={usage.quantityRounding} onChange={(e) => setUsage({ ...usage, quantityRounding: e.target.value })}>
+                    <option value="none">{L('točna količina', 'exact quantity')}</option>
+                    <option value="up">{L('započete jedinice naviše', 'started units up')}</option>
+                  </select>
+                </Field>
+              </>
+            )}
             <Field label={L('Vrijedi od', 'Valid from')}><input type="date" style={inputStyle} value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} required /></Field>
             <Field label={L('Razlog', 'Reason')}><input style={inputStyle} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} required minLength={3} /></Field>
           </div>
@@ -169,6 +199,16 @@ function PricesTab({ item }: { item: CatalogItemDetail }) {
       )}
     </>
   );
+}
+
+/** "1000 0.05" / "* 0.03" rows → tiers; empty text → no tiers (flat price). Bad rows are left for the server to explain. */
+function parseTiers(text: string): { upTo: string | null; unitPrice: string }[] | null {
+  const rows = text.split('\n').map((r) => r.trim().replace(/,/g, '.')).filter(Boolean);
+  if (rows.length === 0) return null;
+  return rows.map((r) => {
+    const [upTo = '', unitPrice = ''] = r.split(/\s+/);
+    return { upTo: upTo === '*' ? null : upTo, unitPrice };
+  });
 }
 
 function KpdTab({ item }: { item: CatalogItemDetail }) {

@@ -16,7 +16,7 @@ export interface CatalogItem {
 
 export interface CatalogItemDetail extends CatalogItem {
   translations: { lang: string; name: string; description: string | null }[];
-  prices: { id: string; priceBook: string; currency: string; unitPrice: string; billingPeriod: string | null; validFrom: string; validTo: string | null }[];
+  prices: { id: string; priceBook: string; currency: string; unitPrice: string; billingPeriod: string | null; validFrom: string; validTo: string | null; tiers: { upTo: string | null; unitPrice: string }[] | null; tierMode: 'graduated' | 'volume'; quantityRounding: 'none' | 'up' }[];
   kpd: { id: string; kpdCode: string; kpdVersion: string; validFrom: string; validTo: string | null; source: string }[];
   pendingApprovals: { id: string; kind: string; payload: Record<string, unknown>; requestedAt: string }[];
 }

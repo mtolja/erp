@@ -53,8 +53,24 @@ export interface ContractDiscount {
   label: string;
 }
 
+export interface ContractUsageLine {
+  id: string;
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  includedQuantity: string;
+  unitPrice: string | null;
+  discountPercent: string | null;
+  minimumCharge: string | null;
+  startDate: string;
+  endDate: string | null;
+  note: string;
+  billedThrough: string | null;
+}
+
 export interface ContractDetail extends ContractView {
   lines: ContractLine[];
+  usageLines: ContractUsageLine[];
   charges: ContractCharge[];
   discounts: ContractDiscount[];
   pendingApprovals: { id: string; kind: string; requestedAt: string }[];
@@ -68,4 +84,14 @@ export interface MonthCharges {
   oneTime: { chargeId: string; itemCode: string; itemName: string; chargeDate: string; explanation: string; netAmount: string; priceSource: string }[];
   discounts: ContractDiscount[];
   problems: { code: string; message: string; itemCode: string }[];
+}
+
+/** A catalogue item as the pickers need it (from GET /api/catalog/items). */
+export interface CatalogOption {
+  id: string;
+  code: string;
+  chargeType: string;
+  unitCode: string;
+  status: string;
+  names: Record<string, string>;
 }

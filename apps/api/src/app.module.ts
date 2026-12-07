@@ -20,6 +20,7 @@ import { DocumentsModule } from './documents/documents.module.js';
 import { TemplatesModule } from './documents/templates.module.js';
 import { CorrectionsModule } from './corrections/corrections.module.js';
 import { ReceivablesModule } from './receivables/receivables.module.js';
+import { UsageModule } from './usage/usage.module.js';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { ReceivablesModule } from './receivables/receivables.module.js';
     TemplatesModule,
     CorrectionsModule,
     ReceivablesModule,
+    UsageModule,
     DocumentsModule,
     DeliveryModule,
     LoggerModule.forRoot({

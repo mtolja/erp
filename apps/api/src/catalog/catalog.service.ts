@@ -23,7 +23,7 @@ export interface CatalogItemView {
 
 export interface CatalogItemDetail extends CatalogItemView {
   translations: { lang: string; name: string; description: string | null }[];
-  prices: { id: string; priceBook: string; currency: string; unitPrice: string; billingPeriod: string | null; validFrom: string; validTo: string | null }[];
+  prices: { id: string; priceBook: string; currency: string; unitPrice: string; billingPeriod: string | null; validFrom: string; validTo: string | null; tiers: unknown[] | null; tierMode: string; quantityRounding: string }[];
   kpd: { id: string; kpdCode: string; kpdVersion: string; validFrom: string; validTo: string | null; source: string }[];
   pendingApprovals: { id: string; kind: string; payload: Record<string, unknown>; requestedAt: Date }[];
 }
@@ -76,7 +76,7 @@ export class CatalogService {
     return {
       ...toView(item, translations.map((t) => ({ lang: t.lang, name: t.name }))),
       translations,
-      prices: prices.map((p) => ({ id: p.id, priceBook: p.price_book, currency: p.currency, unitPrice: p.unit_price, billingPeriod: p.billing_period, validFrom: p.valid_from, validTo: p.valid_to })),
+      prices: prices.map((p) => ({ id: p.id, priceBook: p.price_book, currency: p.currency, unitPrice: p.unit_price, billingPeriod: p.billing_period, validFrom: p.valid_from, validTo: p.valid_to, tiers: p.tiers, tierMode: p.tier_mode, quantityRounding: p.quantity_rounding })),
       kpd: kpd.map((k) => ({ id: k.id, kpdCode: k.kpd_code, kpdVersion: k.kpd_version, validFrom: k.valid_from, validTo: k.valid_to, source: k.source })),
       pendingApprovals: pending.map((p) => ({ id: p.id, kind: p.kind, payload: p.payload, requestedAt: p.requested_at })),
     };

@@ -24,6 +24,7 @@ import { RunsPage } from './pages/runs/RunsPage';
 import { DeliveryPage } from './pages/delivery/DeliveryPage';
 import { MerPage } from './pages/delivery/MerPage';
 import { ReceivablesPage } from './pages/receivables/ReceivablesPage';
+import { UsagePage } from './pages/usage/UsagePage';
 import { EmailSettingsPage } from './pages/settings/EmailSettings';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { TemplatesPage } from './pages/settings/TemplateSettings';
@@ -43,6 +44,7 @@ const SCREENS: Record<string, JSX.Element> = {
   '/delivery': <DeliveryPage />,
   '/email-settings': <EmailSettingsPage />,
   '/ar': <ReceivablesPage />,
+  '/usage': <UsagePage />,
 };
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });

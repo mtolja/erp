@@ -1,0 +1,153 @@
+openapi: 3.1.0
+info:
+  title: ERP Usage API
+  version: 1.0.0
+  description: Usage events and quantity snapshots from source applications. See usage-v1.md for the rules.
+servers:
+  - url: https://erp.example/api/v1/usage
+security:
+  - apiKey: []
+paths:
+  /events:
+    post:
+      summary: Send consumption events
+      parameters: [{ $ref: '#/components/parameters/dryRun' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [records]
+              properties:
+                records: { type: array, minItems: 1, maxItems: 500, items: { $ref: '#/components/schemas/Event' } }
+      responses:
+        '200': { $ref: '#/components/responses/Ingest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /snapshots:
+    post:
+      summary: Send quantity snapshots
+      parameters: [{ $ref: '#/components/parameters/dryRun' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [records]
+              properties:
+                records: { type: array, minItems: 1, maxItems: 500, items: { $ref: '#/components/schemas/Snapshot' } }
+      responses:
+        '200': { $ref: '#/components/responses/Ingest' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /records/{eventId}:
+    get:
+      summary: Stored outcome of one record
+      parameters:
+        - { name: eventId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Outcome, content: { application/json: { schema: { $ref: '#/components/schemas/RecordResult' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /meters:
+    get:
+      summary: Meters this key may send
+      responses:
+        '200':
+          description: Meters
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    code: { type: string }
+                    name: { type: string }
+                    unit: { type: string }
+                    mode: { type: string, enum: [event, snapshot] }
+                    dimensions: { type: array, items: { type: string } }
+                    priceDimension: { type: [string, 'null'] }
+components:
+  securitySchemes:
+    apiKey: { type: http, scheme: bearer, description: 'erp_<keyId>_<secret>' }
+  parameters:
+    dryRun: { name: dryRun, in: query, schema: { type: boolean }, description: Validate without storing }
+  schemas:
+    Common:
+      type: object
+      required: [eventId, accountId, meterCode, quantity, unit]
+      properties:
+        eventId: { type: string, maxLength: 200 }
+        accountId: { type: string, description: Billing account code }
+        meterCode: { type: string, example: vaas.requests }
+        quantity: { type: string, pattern: '^-?\d{1,13}(\.\d{1,6})?$', example: '1' }
+        unit: { type: string, example: C62 }
+        source: { type: string }
+        dimensions: { type: object, additionalProperties: { type: string }, example: { ai_service: sentiment } }
+        externalReference: { type: string }
+    Event:
+      allOf:
+        - $ref: '#/components/schemas/Common'
+        - type: object
+          required: [occurredAt]
+          properties:
+            occurredAt: { type: string, format: date-time }
+            reversesEventId: { type: string }
+    Snapshot:
+      allOf:
+        - $ref: '#/components/schemas/Common'
+        - type: object
+          required: [effectiveFrom]
+          properties:
+            effectiveFrom: { type: string, format: date-time }
+    RecordResult:
+      type: object
+      properties:
+        eventId: { type: string }
+        status: { type: string, enum: [accepted, quarantined, rejected, duplicate] }
+        originalStatus: { type: string, enum: [accepted, quarantined, rejected] }
+        recordId: { type: string, format: uuid }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              message: { type: string }
+              field: { type: string }
+  responses:
+    Ingest:
+      description: Per-record outcome
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              correlationId: { type: string }
+              dryRun: { type: boolean }
+              summary:
+                type: object
+                properties:
+                  accepted: { type: integer }
+                  quarantined: { type: integer }
+                  rejected: { type: integer }
+                  duplicate: { type: integer }
+              results: { type: array, items: { $ref: '#/components/schemas/RecordResult' } }
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  correlationId: { type: string }
+                  details: {}

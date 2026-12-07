@@ -14,6 +14,7 @@ import { ContractCharges, type MonthCharges } from '../contracts/contract-charge
 import { CustomersService, type CustomerRow } from '../customers/customers.service.js';
 import { ctx } from '../infra/db/context.js';
 import { TaxService } from '../tax/tax.service.js';
+import { UsageCharges, type MonthUsage } from '../usage/usage-charges.js';
 
 export interface Problem {
   /** block = the run cannot be approved until the source is fixed; warn = shown to the approver. */
@@ -24,9 +25,13 @@ export interface Problem {
 
 /** A charge from a contract, priced, taxed and named in the invoice language: one future invoice line. */
 interface PricedLine extends DraftLine {
-  sourceType: 'recurring' | 'one_time';
+  sourceType: 'recurring' | 'one_time' | 'usage';
   contractLineId: string | null;
   oneTimeChargeId: string | null;
+  /** Usage only: the contract usage line, and on the first line of each rated group its records. */
+  contractUsageLineId: string | null;
+  usageRecordIds: string[] | null;
+  usageQuantity: string | null;
   itemId: string;
   itemCode: string;
   name: string;
@@ -59,6 +64,7 @@ export class InvoiceRunBuilder {
     private readonly charges: ContractCharges,
     private readonly customers: CustomersService,
     private readonly tax: TaxService,
+    private readonly usage: UsageCharges,
   ) {}
 
   async build(runId: string, month: BillingMonth, invoiceDate: string): Promise<{ invoices: number; contracts: number }> {
@@ -77,14 +83,16 @@ export class InvoiceRunBuilder {
     let invoices = 0;
     for (const c of contracts) {
       const monthCharges = await this.charges.forMonth(c.id, month);
-      if (monthCharges.recurring.length + monthCharges.oneTime.length === 0 && monthCharges.problems.length === 0) continue;
-      invoices += await this.buildForContract(runId, monthCharges, invoiceDate, ruleSets);
+      const monthUsage = await this.usage.forMonth(c.id, month);
+      const usageSteps = monthUsage.groups.reduce((n, g) => n + g.steps.length, 0);
+      if (monthCharges.recurring.length + monthCharges.oneTime.length + usageSteps === 0 && monthCharges.problems.length === 0 && !monthUsage.problems.some((p) => p.severity === 'block')) continue;
+      invoices += await this.buildForContract(runId, monthCharges, monthUsage, invoiceDate, ruleSets);
     }
     this.log.log({ msg: 'invoice run calculated', runId, month, contracts: contracts.length, invoices });
     return { invoices, contracts: contracts.length };
   }
 
-  private async buildForContract(runId: string, mc: MonthCharges, invoiceDate: string, ruleSets: TaxRuleSet[]): Promise<number> {
+  private async buildForContract(runId: string, mc: MonthCharges, mu: MonthUsage, invoiceDate: string, ruleSets: TaxRuleSet[]): Promise<number> {
     const { trx, tenantId } = ctx();
     const contract = await trx.selectFrom('contract').selectAll().where('id', '=', mc.contractId).executeTakeFirstOrThrow();
     const customer = await this.customers.row(contract.customer_id);
@@ -93,14 +101,41 @@ export class InvoiceRunBuilder {
 
     for (const r of await this.customers.readinessFor(customer)) groupProblems.push({ severity: 'block', code: `customer.${r.code}`, message: `${customer.legal_name}: ${r.message}` });
     for (const p of mc.problems) groupProblems.push({ severity: 'block', code: `contract.${p.code}`, message: `${contract.number}: ${p.message}` });
+    for (const p of mu.problems) groupProblems.push({ severity: p.severity, code: `usage.${p.code}`, message: p.message });
     if (contract.po_valid_to && contract.po_valid_to < invoiceDate) {
       groupProblems.push({ severity: 'warn', code: 'po_expired', message: `${contract.number}: PO ${contract.po_number ?? ''} expired on ${contract.po_valid_to}` });
     }
 
     // Price, tax, KPD and name for every charge.
     const sources = [
-      ...mc.recurring.map((r) => ({ sourceType: 'recurring' as const, contractLineId: r.lineId, oneTimeChargeId: null, itemId: r.itemId, itemCode: r.itemCode, whtType: r.whtType, unitCode: r.unitCode, note: r.note, quantity: r.quantity, unitPrice: r.unitPrice, fraction: r.fraction, gross: r.grossAmount, lineDiscountPercent: r.discountPercent, lineDiscount: r.discountAmount, net: r.netAmount, periodStart: r.servicePeriod.start, periodEnd: r.servicePeriod.end, explanation: r.explanation })),
-      ...mc.oneTime.map((o) => ({ sourceType: 'one_time' as const, contractLineId: null, oneTimeChargeId: o.chargeId, itemId: o.itemId, itemCode: o.itemCode, whtType: o.whtType, unitCode: o.unitCode, note: o.note, quantity: o.quantity, unitPrice: o.unitPrice, fraction: '1', gross: o.grossAmount, lineDiscountPercent: o.discountPercent, lineDiscount: o.discountAmount, net: o.netAmount, periodStart: o.chargeDate, periodEnd: o.chargeDate, explanation: o.explanation })),
+      ...mc.recurring.map((r) => ({ sourceType: 'recurring' as const, contractLineId: r.lineId, oneTimeChargeId: null, contractUsageLineId: null, usageRecordIds: null, usageQuantity: null, itemId: r.itemId, itemCode: r.itemCode, whtType: r.whtType, unitCode: r.unitCode, note: r.note, quantity: r.quantity, unitPrice: r.unitPrice, fraction: r.fraction, gross: r.grossAmount, lineDiscountPercent: r.discountPercent, lineDiscount: r.discountAmount, net: r.netAmount, periodStart: r.servicePeriod.start, periodEnd: r.servicePeriod.end, explanation: r.explanation })),
+      ...mc.oneTime.map((o) => ({ sourceType: 'one_time' as const, contractLineId: null, oneTimeChargeId: o.chargeId, contractUsageLineId: null, usageRecordIds: null, usageQuantity: null, itemId: o.itemId, itemCode: o.itemCode, whtType: o.whtType, unitCode: o.unitCode, note: o.note, quantity: o.quantity, unitPrice: o.unitPrice, fraction: '1', gross: o.grossAmount, lineDiscountPercent: o.discountPercent, lineDiscount: o.discountAmount, net: o.netAmount, periodStart: o.chargeDate, periodEnd: o.chargeDate, explanation: o.explanation })),
+      // Usage: one line per rating step (tier band, minimum top-up), so quantity × price is exact on every line.
+      ...mu.groups.flatMap((g) =>
+        g.steps.map((st, i) => ({
+          sourceType: 'usage' as const,
+          contractLineId: null,
+          oneTimeChargeId: null,
+          contractUsageLineId: g.usageLineId,
+          usageRecordIds: i === 0 ? g.recordIds : null,
+          usageQuantity: i === 0 ? g.measured : null,
+          itemId: g.itemId,
+          itemCode: g.itemCode,
+          whtType: g.whtType,
+          unitCode: st.kind === 'minimum_top_up' ? 'C62' : g.unitCode,
+          note: [g.note, st.kind === 'minimum_top_up' ? 'minimum charge' : ''].filter(Boolean).join(' · '),
+          quantity: st.quantity,
+          unitPrice: st.unitPrice,
+          fraction: '1',
+          gross: st.gross,
+          lineDiscountPercent: st.discountPercent,
+          lineDiscount: st.discount,
+          net: st.net,
+          periodStart: g.periodStart,
+          periodEnd: g.periodEnd,
+          explanation: i === 0 ? `${st.explanation} (${g.recordIds.length} record${g.recordIds.length === 1 ? '' : 's'}${g.lateRecords ? `, ${g.lateRecords} from earlier months` : ''})` : st.explanation,
+        })),
+      ),
     ];
     const lines: PricedLine[] = [];
     for (const s of sources) {
@@ -166,7 +201,7 @@ export class InvoiceRunBuilder {
         })
         .returning('id')
         .executeTakeFirstOrThrow();
-      await trx
+      const inserted = await trx
         .insertInto('invoice_line')
         .values(
           inv.lines.map((a, i) => ({
@@ -199,9 +234,20 @@ export class InvoiceRunBuilder {
             exemption_code: a.line.exemptionCode,
             tax_decision: JSON.stringify(a.line.decision),
             kpd_code: a.line.kpdCode,
+            contract_usage_line_id: a.line.contractUsageLineId,
+            usage_record_count: a.line.usageRecordIds?.length ?? null,
+            usage_quantity: a.line.usageQuantity,
           })),
         )
+        .returning(['id', 'position'])
         .execute();
+      // Link usage records to the line that bills them (evidence for disputes, spec §4.3); the
+      // link becomes final when the invoice is issued.
+      for (const [i, a] of inv.lines.entries()) {
+        if (!a.line.usageRecordIds?.length) continue;
+        const lineId = inserted.find((r) => r.position === i + 1)!.id;
+        await trx.updateTable('usage_record').set({ invoice_line_id: lineId }).where('id', 'in', a.line.usageRecordIds).where('billed_at', 'is', null).execute();
+      }
     }
     return assembled.invoices.length;
   }
