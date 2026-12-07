@@ -3,7 +3,7 @@ import { dec, normalizeReference } from '@erp/domain';
 import { AuditService } from '../audit/audit.service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../common/errors.js';
 import { OutboxService } from '../delivery/outbox/outbox.service.js';
-import { ctx } from '../infra/db/context.js';
+import { ctx, userId } from '../infra/db/context.js';
 import { ReceivablesService, zagrebToday } from './receivables.service.js';
 
 export interface NewPayment {
@@ -246,9 +246,4 @@ export class PaymentsService {
     if (!p) throw new NotFoundError('Payment', id);
     return p;
   }
-}
-
-function userId(): string | null {
-  const c = ctx();
-  return c.actor.type === 'user' ? c.actor.id : null;
 }

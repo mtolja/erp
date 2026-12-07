@@ -2,14 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../common/errors.js';
 import { ctx } from '../infra/db/context.js';
-import type { ContractDiscountTable, ContractLineTable, ContractTable, OneTimeChargeTable } from '../infra/db/schema.js';
+import type { ContractDiscountTable, ContractLineTable, ContractTable, ContractUsageLineTable, OneTimeChargeTable } from '../infra/db/schema.js';
 import type { Selectable } from 'kysely';
-import type { ChargeInput, CreateContractInput, DiscountInput, LineInput, UpdateDraftInput } from './contracts.schemas.js';
+import type { ChargeInput, CreateContractInput, DiscountInput, LineInput, UpdateDraftInput, UsageLineInput } from './contracts.schemas.js';
 
 export type ContractRow = Selectable<ContractTable>;
 type LineRow = Selectable<ContractLineTable>;
 type ChargeRow = Selectable<OneTimeChargeTable>;
 type DiscountRow = Selectable<ContractDiscountTable>;
+type UsageLineRow = Selectable<ContractUsageLineTable>;
 
 export interface ContractView {
   id: string;
@@ -32,6 +33,7 @@ export interface ContractView {
 export interface ContractDetail extends ContractView {
   lines: { id: string; itemId: string; itemCode: string; itemName: string; quantity: string; unitPrice: string | null; discountPercent: string | null; startDate: string; endDate: string | null; note: string; billedThrough: string | null; replacesLineId: string | null }[];
   charges: { id: string; itemId: string; itemCode: string; itemName: string; quantity: string; unitPrice: string | null; discountPercent: string | null; chargeDate: string; note: string; invoicedAt: Date | null }[];
+  usageLines: { id: string; itemId: string; itemCode: string; itemName: string; includedQuantity: string; unitPrice: string | null; discountPercent: string | null; minimumCharge: string | null; startDate: string; endDate: string | null; note: string; billedThrough: string | null }[];
   discounts: { id: string; kind: string; value: string; appliesTo: string; validFrom: string; validTo: string | null; label: string }[];
   pendingApprovals: { id: string; kind: string; payload: Record<string, unknown>; requestedAt: Date }[];
 }
@@ -54,18 +56,20 @@ export class ContractsService {
     const { trx } = ctx();
     const header = await this.baseQuery().where('contract.id', '=', id).executeTakeFirst();
     if (!header) throw new NotFoundError('Contract', id);
-    const [lines, charges, discounts, pending] = await Promise.all([
+    const [lines, charges, discounts, pending, usage] = await Promise.all([
       trx.selectFrom('contract_line').selectAll().where('contract_id', '=', id).orderBy('start_date').orderBy('created_at').execute(),
       trx.selectFrom('one_time_charge').selectAll().where('contract_id', '=', id).orderBy('charge_date').execute(),
       trx.selectFrom('contract_discount').selectAll().where('contract_id', '=', id).orderBy('valid_from').execute(),
       trx.selectFrom('approval_request').select(['id', 'kind', 'payload', 'requested_at']).where('status', '=', 'pending').where('entity_type', '=', 'contract').where('entity_id', '=', id).execute(),
+      this.usageLines(id),
     ]);
-    const items = await this.itemNames([...lines.map((l) => l.item_id), ...charges.map((c) => c.item_id)]);
+    const items = await this.itemNames([...lines.map((l) => l.item_id), ...charges.map((c) => c.item_id), ...usage.map((u) => u.item_id)]);
     const item = (itemId: string) => items.get(itemId) ?? { code: '?', name: '?' };
     return {
       ...toView(header),
       lines: lines.map((l) => ({ id: l.id, itemId: l.item_id, itemCode: item(l.item_id).code, itemName: item(l.item_id).name, quantity: l.quantity, unitPrice: l.unit_price, discountPercent: l.discount_percent, startDate: l.start_date, endDate: l.end_date, note: l.note, billedThrough: l.billed_through, replacesLineId: l.replaces_line_id })),
       charges: charges.map((c) => ({ id: c.id, itemId: c.item_id, itemCode: item(c.item_id).code, itemName: item(c.item_id).name, quantity: c.quantity, unitPrice: c.unit_price, discountPercent: c.discount_percent, chargeDate: c.charge_date, note: c.note, invoicedAt: c.invoiced_at })),
+      usageLines: usage.map((u) => ({ id: u.id, itemId: u.item_id, itemCode: item(u.item_id).code, itemName: item(u.item_id).name, includedQuantity: u.included_quantity, unitPrice: u.unit_price, discountPercent: u.discount_percent, minimumCharge: u.minimum_charge, startDate: u.start_date, endDate: u.end_date, note: u.note, billedThrough: u.billed_through })),
       discounts: discounts.map(discountView),
       pendingApprovals: pending.map((p) => ({ id: p.id, kind: p.kind, payload: p.payload as Record<string, unknown>, requestedAt: p.requested_at })),
     };
@@ -147,13 +151,19 @@ export class ContractsService {
     return this.get(id);
   }
 
+  async addUsageToDraft(id: string, input: UsageLineInput): Promise<ContractDetail> {
+    const contract = await this.draft(id);
+    await this.insertUsageLine(contract, input);
+    return this.get(id);
+  }
+
   async addDiscountToDraft(id: string, input: DiscountInput): Promise<ContractDetail> {
     const contract = await this.draft(id);
     await this.insertDiscount(contract, input);
     return this.get(id);
   }
 
-  async removeFromDraft(id: string, table: 'contract_line' | 'one_time_charge' | 'contract_discount', childId: string): Promise<ContractDetail> {
+  async removeFromDraft(id: string, table: 'contract_line' | 'one_time_charge' | 'contract_discount' | 'contract_usage_line', childId: string): Promise<ContractDetail> {
     await this.draft(id);
     const deleted = await ctx().trx.deleteFrom(table).where('id', '=', childId).where('contract_id', '=', id).returningAll().executeTakeFirst();
     if (!deleted) throw new NotFoundError('Contract entry', childId);
@@ -195,6 +205,29 @@ export class ContractsService {
     return row.id;
   }
 
+  async insertUsageLine(contract: ContractRow, input: UsageLineInput): Promise<string> {
+    await this.checkItem(input.itemId, 'usage');
+    checkWithinContract(contract, input.startDate, input.endDate);
+    const c = ctx();
+    // One usage line per item at a time: two would bill the same records twice.
+    const clash = await c.trx
+      .selectFrom('contract_usage_line')
+      .select('id')
+      .where('contract_id', '=', contract.id)
+      .where('item_id', '=', input.itemId)
+      .where((eb) => eb.or([eb('end_date', 'is', null), eb('end_date', '>=', input.startDate)]))
+      .$if(input.endDate !== null, (q) => q.where('start_date', '<=', input.endDate!))
+      .executeTakeFirst();
+    if (clash) throw new ConflictError('The contract already bills this usage item in that period; end the existing usage line first', 'usage_line_overlap');
+    const row = await c.trx
+      .insertInto('contract_usage_line')
+      .values({ tenant_id: c.tenantId, contract_id: contract.id, item_id: input.itemId, included_quantity: input.includedQuantity, unit_price: input.unitPrice, discount_percent: input.discountPercent, minimum_charge: input.minimumCharge, start_date: input.startDate, end_date: input.endDate, note: input.note })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await this.audit.record({ action: 'contract.usage_line_added', entityType: 'contract', entityId: contract.id, after: { usageLineId: row.id, ...input } });
+    return row.id;
+  }
+
   async insertDiscount(contract: ContractRow, input: DiscountInput): Promise<string> {
     if (input.kind === 'percent' && Number(input.value) > 100) throw new ValidationError('A percentage discount cannot exceed 100', undefined, 'discount_too_large');
     checkDates(input.validFrom, input.validTo);
@@ -216,6 +249,10 @@ export class ContractsService {
     return ctx().trx.selectFrom('one_time_charge').selectAll().where('contract_id', '=', contractId).execute();
   }
 
+  async usageLines(contractId: string): Promise<UsageLineRow[]> {
+    return ctx().trx.selectFrom('contract_usage_line').selectAll().where('contract_id', '=', contractId).orderBy('start_date').execute();
+  }
+
   async discounts(contractId: string): Promise<DiscountRow[]> {
     return ctx().trx.selectFrom('contract_discount').selectAll().where('contract_id', '=', contractId).execute();
   }
@@ -233,8 +270,8 @@ export class ContractsService {
     if (taken) throw new ConflictError(`Contract number ${number} is already used`, 'duplicate_contract_number');
   }
 
-  /** Recurring lines need recurring items and one-time charges one-time items; usage comes from meters (usage API), never from a contract line. */
-  private async checkItem(itemId: string, chargeType: 'recurring' | 'one_time'): Promise<void> {
+  /** Each kind of contract entry needs an item of the same charge type (recurring, one-time or usage). */
+  private async checkItem(itemId: string, chargeType: 'recurring' | 'one_time' | 'usage'): Promise<void> {
     const item = await ctx().trx.selectFrom('catalog_item').select(['code', 'charge_type', 'status']).where('id', '=', itemId).executeTakeFirst();
     if (!item) throw new NotFoundError('Catalogue item', itemId);
     if (item.charge_type !== chargeType) {

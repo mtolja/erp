@@ -10,15 +10,7 @@ import { formatDecimal } from '../../components/format';
 import { StatusPill } from '../../components/StatusPill';
 import { useI18n } from '../../i18n/i18n';
 import { frequencyText } from './CustomerContracts';
-import type { ContractDetail, MonthCharges } from './types';
-
-interface CatalogOption {
-  id: string;
-  code: string;
-  chargeType: string;
-  status: string;
-  names: Record<string, string>;
-}
+import type { CatalogOption, ContractDetail, MonthCharges } from './types';
 
 const EDITOR_ROLES = ['billing_admin', 'billing_operator', 'org_owner'];
 
@@ -52,6 +44,7 @@ export function ContractPage() {
 
       <PoReference k={k} canEdit={canEdit} />
       <Lines k={k} canEdit={canEdit} />
+      <UsageLines k={k} canEdit={canEdit} />
       <Charges k={k} canEdit={canEdit} />
       <Discounts k={k} canEdit={canEdit} />
       {canEdit && k.status === 'draft' && <AddToDraft k={k} />}
@@ -126,6 +119,37 @@ function Lines({ k, canEdit }: { k: ContractDetail; canEdit: boolean }) {
   );
 }
 
+/** Usage the contract bills: which usage item, the monthly allowance and any contract price (spec §4.2 hybrid plans). */
+function UsageLines({ k, canEdit }: { k: ContractDetail; canEdit: boolean }) {
+  const { L, lang } = useI18n();
+  const remove = useContractMutation(k.id, (usageLineId: string) => api.delete(`/api/contracts/${k.id}/usage-lines/${usageLineId}`));
+  if (k.usageLines.length === 0) return null;
+  return (
+    <>
+      <h2>{L('Potrošnja (mjereno)', 'Usage (metered)')}</h2>
+      <ErrorNote error={remove.error} />
+      <div className="scroll">
+        <table>
+          <thead><tr><th>{L('Stavka', 'Item')}</th><th className="r">{L('Uključeno mjesečno', 'Included per month')}</th><th className="r">{L('Cijena', 'Price')}</th><th className="r">{L('Popust', 'Discount')}</th><th className="r">{L('Minimalni iznos', 'Minimum charge')}</th><th>{L('Od', 'From')}</th><th>{L('Do', 'To')}</th><th>{L('Fakturirano do', 'Invoiced to')}</th><th /></tr></thead>
+          <tbody>
+            {k.usageLines.map((u) => (
+              <tr key={u.id}>
+                <td><code>{u.itemCode}</code> {u.itemName}{u.note && <div style={{ color: 'var(--mute)', fontSize: 13 }}>{u.note}</div>}</td>
+                <td className="r">{formatDecimal(u.includedQuantity, lang)}</td>
+                <td className="r">{u.unitPrice ? formatDecimal(u.unitPrice, lang) : L('cjenik', 'catalogue')}</td>
+                <td className="r">{u.discountPercent ? `${formatDecimal(u.discountPercent, lang)} %` : '—'}</td>
+                <td className="r">{u.minimumCharge ? `${formatDecimal(u.minimumCharge, lang)} ${k.currency}` : '—'}</td>
+                <td>{u.startDate}</td><td>{u.endDate ?? '—'}</td><td>{u.billedThrough ?? '—'}</td>
+                <td>{canEdit && k.status === 'draft' && <button className="btn" onClick={() => remove.mutate(u.id)}>{L('Ukloni', 'Remove')}</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 function Charges({ k, canEdit }: { k: ContractDetail; canEdit: boolean }) {
   const { L, lang } = useI18n();
   const remove = useContractMutation(k.id, (chargeId: string) => api.delete(`/api/contracts/${k.id}/charges/${chargeId}`));
@@ -180,13 +204,13 @@ function Discounts({ k, canEdit }: { k: ContractDetail; canEdit: boolean }) {
   );
 }
 
-type AddKind = 'line' | 'charge' | 'discount';
-const emptyEntry = { itemId: '', quantity: '1', unitPrice: '', discountPercent: '', startDate: '', endDate: '', note: '', kind: 'fixed', value: '', appliesTo: 'all', label: '' };
+type AddKind = 'line' | 'usage' | 'charge' | 'discount';
+const emptyEntry = { itemId: '', quantity: '1', unitPrice: '', discountPercent: '', startDate: '', endDate: '', note: '', kind: 'fixed', value: '', appliesTo: 'all', label: '', includedQuantity: '0', minimumCharge: '' };
 
 /** The fields for a line, charge or discount, shared by the draft form and the amendment form. */
 function EntryFields({ kind, f, setF, catalog }: { kind: AddKind; f: typeof emptyEntry; setF: (v: typeof emptyEntry) => void; catalog: CatalogOption[] }) {
   const { L, lang } = useI18n();
-  const wanted = kind === 'line' ? 'recurring' : 'one_time';
+  const wanted = { line: 'recurring', usage: 'usage', charge: 'one_time', discount: '' }[kind];
   if (kind === 'discount') {
     return (
       <div className="grid g3">
@@ -211,13 +235,18 @@ function EntryFields({ kind, f, setF, catalog }: { kind: AddKind; f: typeof empt
           {catalog.filter((i) => i.chargeType === wanted && i.status !== 'retired').map((i) => <option key={i.id} value={i.id}>{i.code} · {i.names[lang] ?? i.names.hr ?? i.code}</option>)}
         </select>
       </Field>
-      <Field label={L('Količina', 'Quantity')}><input style={inputStyle} value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} required inputMode="decimal" /></Field>
-      <Field label={L('Ugovorena cijena (prazno = cjenik)', 'Contract price (empty = catalogue)')} hint={kind === 'line' ? L('Po jedinici za cijelo razdoblje naplate', 'Per unit for the whole billing period') : undefined}>
+      {kind === 'usage' ? (
+        <Field label={L('Uključeno mjesečno', 'Included per month')} hint={L('Jedinice bez naplate u planu', 'Units free of charge in the plan')}><input style={inputStyle} value={f.includedQuantity} onChange={(e) => setF({ ...f, includedQuantity: e.target.value })} required inputMode="decimal" /></Field>
+      ) : (
+        <Field label={L('Količina', 'Quantity')}><input style={inputStyle} value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} required inputMode="decimal" /></Field>
+      )}
+      <Field label={L('Ugovorena cijena (prazno = cjenik)', 'Contract price (empty = catalogue)')} hint={kind === 'line' ? L('Po jedinici za cijelo razdoblje naplate', 'Per unit for the whole billing period') : kind === 'usage' ? L('Po jedinici; prazno = cjenik, i s razredima', 'Per unit; empty = catalogue, tiers included') : undefined}>
         <input style={inputStyle} value={f.unitPrice} onChange={(e) => setF({ ...f, unitPrice: e.target.value })} inputMode="decimal" />
       </Field>
       <Field label={L('Popust %', 'Discount %')}><input style={inputStyle} value={f.discountPercent} onChange={(e) => setF({ ...f, discountPercent: e.target.value })} inputMode="decimal" /></Field>
-      <Field label={kind === 'line' ? L('Od', 'From') : L('Datum naknade', 'Charge date')}><input type="date" style={inputStyle} value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} required /></Field>
-      {kind === 'line' && <Field label={L('Do (neobavezno)', 'To (optional)')}><input type="date" style={inputStyle} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>}
+      {kind === 'usage' && <Field label={L('Minimalni mjesečni iznos', 'Minimum per month')}><input style={inputStyle} value={f.minimumCharge} onChange={(e) => setF({ ...f, minimumCharge: e.target.value })} inputMode="decimal" /></Field>}
+      <Field label={kind === 'charge' ? L('Datum naknade', 'Charge date') : L('Od', 'From')}><input type="date" style={inputStyle} value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} required /></Field>
+      {kind !== 'charge' && <Field label={L('Do (neobavezno)', 'To (optional)')}><input type="date" style={inputStyle} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>}
       <Field label={L('Dodatni tekst', 'Extra text')}><input style={inputStyle} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
     </div>
   );
@@ -226,6 +255,7 @@ function EntryFields({ kind, f, setF, catalog }: { kind: AddKind; f: typeof empt
 /** Turns the form into the API body for a line, a charge or a discount. */
 function entryBody(kind: AddKind, f: typeof emptyEntry): Record<string, unknown> {
   if (kind === 'discount') return { kind: f.kind, value: f.value, appliesTo: f.appliesTo, validFrom: f.startDate, validTo: f.endDate || null, label: f.label };
+  if (kind === 'usage') return { itemId: f.itemId, includedQuantity: f.includedQuantity || '0', unitPrice: f.unitPrice || null, discountPercent: f.discountPercent || null, minimumCharge: f.minimumCharge || null, startDate: f.startDate, endDate: f.endDate || null, note: f.note };
   const common = { itemId: f.itemId, quantity: f.quantity, unitPrice: f.unitPrice || null, discountPercent: f.discountPercent || null, note: f.note };
   return kind === 'line' ? { ...common, startDate: f.startDate, endDate: f.endDate || null } : { ...common, chargeDate: f.startDate };
 }
@@ -234,9 +264,9 @@ function KindPicker({ kind, setKind }: { kind: AddKind; setKind: (k: AddKind) =>
   const { L } = useI18n();
   return (
     <div className="tabs" role="tablist">
-      {(['line', 'charge', 'discount'] as AddKind[]).map((k) => (
+      {(['line', 'usage', 'charge', 'discount'] as AddKind[]).map((k) => (
         <button type="button" key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
-          {{ line: L('Pretplata', 'Subscription'), charge: L('Jednokratna naknada', 'One-time charge'), discount: L('Popust', 'Discount') }[k]}
+          {{ line: L('Pretplata', 'Subscription'), usage: L('Potrošnja', 'Usage'), charge: L('Jednokratna naknada', 'One-time charge'), discount: L('Popust', 'Discount') }[k]}
         </button>
       ))}
     </div>
@@ -248,7 +278,7 @@ function AddToDraft({ k }: { k: ContractDetail }) {
   const catalog = useCatalog();
   const [kind, setKind] = useState<AddKind>('line');
   const [f, setF] = useState({ ...emptyEntry, startDate: k.startDate });
-  const add = useContractMutation(k.id, () => api.post(`/api/contracts/${k.id}/${{ line: 'lines', charge: 'charges', discount: 'discounts' }[kind]}`, entryBody(kind, f)));
+  const add = useContractMutation(k.id, () => api.post(`/api/contracts/${k.id}/${{ line: 'lines', usage: 'usage-lines', charge: 'charges', discount: 'discounts' }[kind]}`, entryBody(kind, f)));
   return (
     <form className="card soft sec" onSubmit={(e) => { e.preventDefault(); add.mutate(undefined, { onSuccess: () => setF({ ...emptyEntry, startDate: k.startDate }) }); }}>
       <h3>{L('Dodaj u nacrt', 'Add to the draft')}</h3>
@@ -275,7 +305,7 @@ function Activate({ k }: { k: ContractDetail }) {
   );
 }
 
-type AmendKind = AddKind | 'change_quantity' | 'end_line' | 'end_contract';
+type AmendKind = AddKind | 'change_quantity' | 'end_line' | 'end_usage' | 'end_contract';
 
 function Amend({ k }: { k: ContractDetail }) {
   const { L } = useI18n();
@@ -289,6 +319,8 @@ function Amend({ k }: { k: ContractDetail }) {
   function change(): Record<string, unknown> {
     switch (kind) {
       case 'line': return { op: 'add_line', ...entryBody('line', f) };
+      case 'usage': return { op: 'add_usage', ...entryBody('usage', f) };
+      case 'end_usage': return { op: 'end_usage', usageLineId: target.lineId, endDate: target.date };
       case 'charge': return { op: 'add_charge', ...entryBody('charge', f) };
       case 'discount': return { op: 'add_discount', ...entryBody('discount', f) };
       case 'change_quantity': return { op: 'change_quantity', lineId: target.lineId, quantity: target.quantity, from: target.date };
@@ -299,6 +331,7 @@ function Amend({ k }: { k: ContractDetail }) {
   const request = useContractMutation(k.id, () => api.post(`/api/contracts/${k.id}/amendment-requests`, { changes: [change()], reason }));
   const labels: Record<AmendKind, string> = {
     change_quantity: L('Promjena količine', 'Change quantity'), end_line: L('Završi pretplatu', 'End a subscription'), line: L('Nova pretplata', 'New subscription'),
+    usage: L('Nova potrošnja', 'New usage'), end_usage: L('Završi potrošnju', 'End usage'),
     charge: L('Jednokratna naknada', 'One-time charge'), discount: L('Popust', 'Discount'), end_contract: L('Raskid ugovora', 'End the contract'),
   };
 
@@ -311,10 +344,18 @@ function Amend({ k }: { k: ContractDetail }) {
       </div>
       <ErrorNote error={request.error ?? catalog.error} />
       {request.isSuccess && <div className="note ok">{L('Poslano na odobrenje.', 'Sent for approval.')}</div>}
-      {(kind === 'line' || kind === 'charge' || kind === 'discount') && <EntryFields kind={kind} f={f} setF={setF} catalog={catalog.data ?? []} />}
-      {(kind === 'change_quantity' || kind === 'end_line' || kind === 'end_contract') && (
+      {(kind === 'line' || kind === 'usage' || kind === 'charge' || kind === 'discount') && <EntryFields kind={kind} f={f} setF={setF} catalog={catalog.data ?? []} />}
+      {(kind === 'change_quantity' || kind === 'end_line' || kind === 'end_usage' || kind === 'end_contract') && (
         <div className="grid g3">
-          {kind !== 'end_contract' && (
+          {kind === 'end_usage' && (
+            <Field label={L('Potrošnja', 'Usage')}>
+              <select style={inputStyle} value={target.lineId} onChange={(e) => setTarget({ ...target, lineId: e.target.value })} required>
+                <option value="">—</option>
+                {k.usageLines.filter((u) => u.endDate === null).map((u) => <option key={u.id} value={u.id}>{u.itemCode} ({L('od', 'from')} {u.startDate})</option>)}
+              </select>
+            </Field>
+          )}
+          {(kind === 'change_quantity' || kind === 'end_line') && (
             <Field label={L('Pretplata', 'Subscription')}>
               <select style={inputStyle} value={target.lineId} onChange={(e) => setTarget({ ...target, lineId: e.target.value })} required>
                 <option value="">—</option>

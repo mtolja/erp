@@ -72,8 +72,8 @@ export class ContractChangeRequests implements OnModuleInit {
     if (contract.status !== 'draft') throw new ConflictError('Only a draft contract can be activated', 'contract_not_draft');
     const customer = await ctx().trx.selectFrom('customer').select(['status', 'legal_name']).where('id', '=', contract.customer_id).executeTakeFirstOrThrow();
     if (customer.status !== 'active') throw new ValidationError(`${customer.legal_name} is blocked`, undefined, 'customer_blocked');
-    const [lines, charges] = await Promise.all([this.contracts.lines(contractId), this.contracts.charges(contractId)]);
-    if (lines.length + charges.length === 0) throw new ValidationError('Add at least one subscription line or one-time charge before activating', undefined, 'contract_empty');
+    const [lines, charges, usage] = await Promise.all([this.contracts.lines(contractId), this.contracts.charges(contractId), this.contracts.usageLines(contractId)]);
+    if (lines.length + charges.length + usage.length === 0) throw new ValidationError('Add at least one subscription line, usage line or one-time charge before activating', undefined, 'contract_empty');
     const problems = await this.charges.activationProblems(contractId);
     if (problems.length) throw new ValidationError('The contract cannot be billed yet', problems, 'contract_not_billable');
   }
@@ -95,6 +95,13 @@ export class ContractChangeRequests implements OnModuleInit {
     if (billed && date <= billed) {
       throw new ValidationError(`${what} must take effect after ${billed}, the last invoiced day; for an earlier date issue a credit note on the invoice`, undefined, 'already_invoiced');
     }
+  }
+
+  /** A usage item already billed for a month cannot get a new usage line starting inside that month. */
+  private async afterUsageBilled(contract: ContractRow, itemId: string, date: string, what: string): Promise<void> {
+    const rows = await ctx().trx.selectFrom('contract_usage_line').select('billed_through').where('contract_id', '=', contract.id).where('item_id', '=', itemId).execute();
+    const billed = rows.reduce<string | null>((m, r) => (r.billed_through && (!m || r.billed_through > m) ? r.billed_through : m), null);
+    if (billed && date <= billed) throw new ValidationError(`${what} must start after ${billed}, the last invoiced usage day for this item`, undefined, 'already_invoiced');
   }
 
   private async line(contract: ContractRow, lineId: string) {
@@ -147,6 +154,17 @@ export class ContractChangeRequests implements OnModuleInit {
         await this.afterInvoiced(contract, change.validTo, 'Ending a discount');
         return;
       }
+      case 'add_usage':
+        checkWithinContract(contract, change.startDate, change.endDate);
+        await this.afterUsageBilled(contract, change.itemId, change.startDate, 'A new usage line');
+        return;
+      case 'end_usage': {
+        const u = await ctx().trx.selectFrom('contract_usage_line').select(['start_date', 'billed_through']).where('id', '=', change.usageLineId).where('contract_id', '=', contract.id).executeTakeFirst();
+        if (!u) throw new NotFoundError('Usage line', change.usageLineId);
+        if (change.endDate < u.start_date) throw new ValidationError(`The usage line starts on ${u.start_date}; it cannot end before that`, undefined, 'dates_reversed');
+        if (u.billed_through && change.endDate < u.billed_through) throw new ValidationError(`Usage is invoiced through ${u.billed_through}; end the line on or after that`, undefined, 'already_invoiced');
+        return;
+      }
       case 'end_contract':
         if (change.endDate < contract.start_date) throw new ValidationError(`The contract starts on ${contract.start_date}`, undefined, 'dates_reversed');
         if (contract.end_date && change.endDate > contract.end_date) throw new ValidationError(`The contract already ends on ${contract.end_date}`, undefined, 'no_change');
@@ -194,6 +212,14 @@ export class ContractChangeRequests implements OnModuleInit {
         await this.contracts.insertDiscount(contract, discount);
         return;
       }
+      case 'add_usage': {
+        const { op: _op, ...usage } = change;
+        await this.contracts.insertUsageLine(contract, usage);
+        return;
+      }
+      case 'end_usage':
+        await trx.updateTable('contract_usage_line').set({ end_date: change.endDate }).where('id', '=', change.usageLineId).execute();
+        return;
       case 'end_discount':
         await trx.updateTable('contract_discount').set({ valid_to: change.validTo }).where('id', '=', change.discountId).execute();
         return;

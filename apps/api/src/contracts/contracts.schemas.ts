@@ -46,6 +46,18 @@ export const chargeSchema = z.object({
   note: z.string().trim().max(200).default(''),
 });
 
+/** Usage billed on the contract: the item, the monthly allowance and an optional contract price. */
+export const usageLineSchema = z.object({
+  itemId: z.string().uuid(),
+  includedQuantity: decimal('Included quantity').default('0'),
+  unitPrice: decimal('Unit price').nullable().default(null),
+  discountPercent: percent.nullable().default(null),
+  minimumCharge: decimal('Minimum charge').nullable().default(null),
+  startDate: date,
+  endDate: date.nullable().default(null),
+  note: z.string().trim().max(200).default(''),
+});
+
 export const discountSchema = z.object({
   kind: z.enum(DISCOUNT_KINDS),
   value: decimal('Value'),
@@ -65,6 +77,8 @@ export const amendmentSchema = z.discriminatedUnion('op', [
   discountSchema.extend({ op: z.literal('add_discount') }),
   z.object({ op: z.literal('end_discount'), discountId: z.string().uuid(), validTo: date }),
   z.object({ op: z.literal('end_contract'), endDate: date }),
+  usageLineSchema.extend({ op: z.literal('add_usage') }),
+  z.object({ op: z.literal('end_usage'), usageLineId: z.string().uuid(), endDate: date }),
 ]);
 
 export const amendmentRequestSchema = z.object({ changes: z.array(amendmentSchema).min(1).max(50), reason });
@@ -75,5 +89,6 @@ export type CreateContractInput = z.infer<typeof createContractSchema>;
 export type UpdateDraftInput = z.infer<typeof updateDraftSchema>;
 export type LineInput = z.infer<typeof lineSchema>;
 export type ChargeInput = z.infer<typeof chargeSchema>;
+export type UsageLineInput = z.infer<typeof usageLineSchema>;
 export type DiscountInput = z.infer<typeof discountSchema>;
 export type Amendment = z.infer<typeof amendmentSchema>;

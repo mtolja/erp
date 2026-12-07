@@ -15,7 +15,7 @@ export const INVOICE_RUN_FINALIZE = 'invoice_run.finalize';
 const APPROVERS = ['finance_approver', 'org_owner'];
 
 /** Changes to these records after the preview was calculated make the preview stale. */
-const SOURCE_ENTITIES = ['contract', 'customer', 'catalog_item', 'tax_rule_set', 'seller_bank_account', 'numbering_config', 'legal_entity', 'document_template'];
+const SOURCE_ENTITIES = ['contract', 'meter', 'customer', 'catalog_item', 'tax_rule_set', 'seller_bank_account', 'numbering_config', 'legal_entity', 'document_template'];
 
 type FinalizePayload = { runId: string; billingMonth: string; calculatedAt: string; invoices: number; totals: Record<string, string> };
 
@@ -122,8 +122,9 @@ export class InvoiceRunFinalizer implements OnModuleInit {
 
   private async markSourcesBilled(invoiceId: string): Promise<void> {
     const { trx } = ctx();
-    const lines = await trx.selectFrom('invoice_line').select(['contract_line_id', 'one_time_charge_id', 'service_period_end']).where('invoice_id', '=', invoiceId).execute();
+    const lines = await trx.selectFrom('invoice_line').select(['id', 'contract_line_id', 'one_time_charge_id', 'contract_usage_line_id', 'usage_record_count', 'service_period_end']).where('invoice_id', '=', invoiceId).execute();
     for (const l of lines) {
+      if (l.contract_usage_line_id) await this.markUsageBilled(l);
       if (l.contract_line_id) {
         await trx
           .updateTable('contract_line')
@@ -134,6 +135,26 @@ export class InvoiceRunFinalizer implements OnModuleInit {
       }
       if (l.one_time_charge_id) await trx.updateTable('one_time_charge').set({ invoiced_at: new Date() }).where('id', '=', l.one_time_charge_id).execute();
     }
+  }
+
+  /**
+   * Usage records become final evidence of the line that billed them. The count is checked against
+   * the preview: if it differs, the records changed after calculation and the run must be recalculated.
+   */
+  private async markUsageBilled(l: { id: string; contract_usage_line_id: string | null; usage_record_count: number | null; service_period_end: string }): Promise<void> {
+    const { trx } = ctx();
+    if (l.usage_record_count !== null) {
+      const marked = await trx.updateTable('usage_record').set({ billed_at: new Date() }).where('invoice_line_id', '=', l.id).where('billed_at', 'is', null).where('state', '=', 'accepted').executeTakeFirst();
+      if (Number(marked.numUpdatedRows) !== l.usage_record_count) {
+        throw new ConflictError(`Usage records changed after the run was calculated (expected ${l.usage_record_count}, found ${marked.numUpdatedRows}); recalculate the run first`, 'usage_changed');
+      }
+    }
+    await trx
+      .updateTable('contract_usage_line')
+      .set({ billed_through: l.service_period_end })
+      .where('id', '=', l.contract_usage_line_id!)
+      .where((eb) => eb.or([eb('billed_through', 'is', null), eb('billed_through', '<', l.service_period_end)]))
+      .execute();
   }
 
   /** Refuse to issue from a preview older than the latest change to its sources (read from the audit trail). */

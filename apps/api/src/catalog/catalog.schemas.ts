@@ -47,6 +47,10 @@ export const priceSchema = z.object({
   priceBook: z.string().trim().min(1).max(50).default('standard'),
   validFrom: isoDate,
   reason: z.string().trim().min(3).max(1000),
+  // Usage items only: tiers replace the flat price (spec §4.2 tiered rates).
+  tiers: z.array(z.object({ upTo: decimalString.nullable(), unitPrice: decimalString })).min(1).max(20).nullable().default(null),
+  tierMode: z.enum(['graduated', 'volume']).default('graduated'),
+  quantityRounding: z.enum(['none', 'up']).default('none'),
 });
 
 export const kpdSchema = z.object({

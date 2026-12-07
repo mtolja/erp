@@ -179,6 +179,10 @@ export interface PriceVersionTable {
   valid_to: string | null;
   approval_id: string | null;
   created_at: Generated<Date>;
+  /** Usage items only: [{ upTo, unitPrice }]; NULL = flat unit_price. */
+  tiers: ColumnType<unknown[] | null, string | null | undefined, string | null>;
+  tier_mode: Generated<'graduated' | 'volume'>;
+  quantity_rounding: Generated<'none' | 'up'>;
 }
 
 export interface KpdMappingTable {
@@ -403,6 +407,9 @@ export interface InvoiceLineTable {
   source_type: 'recurring' | 'one_time' | 'usage';
   contract_line_id: string | null;
   one_time_charge_id: string | null;
+  contract_usage_line_id: ColumnType<string | null, string | null | undefined, string | null>;
+  usage_record_count: ColumnType<number | null, number | null | undefined, number | null>;
+  usage_quantity: ColumnType<string | null, string | null | undefined, string | null>;
   item_id: string;
   item_code: string;
   name: string;
@@ -685,7 +692,101 @@ export interface MerPaymentReportTable {
   updated_at: Generated<Date>;
 }
 
+export interface MeterTable {
+  id: Generated<string>;
+  tenant_id: string;
+  code: string;
+  name: string;
+  unit_code: string;
+  mode: 'event' | 'snapshot';
+  aggregation: 'sum' | 'max' | 'last' | 'daily_average';
+  dimensions: Generated<string[]>;
+  price_dimension: string | null;
+  max_quantity: Generated<string>;
+  late_after_days: Generated<number>;
+  status: Generated<'active' | 'retired'>;
+  created_at: Generated<Date>;
+}
+
+export interface MeterItemTable {
+  id: Generated<string>;
+  tenant_id: string;
+  meter_id: string;
+  dimension_value: Generated<string>;
+  item_id: string;
+}
+
+export interface ApiClientTable {
+  id: Generated<string>;
+  tenant_id: string;
+  name: string;
+  key_id: string;
+  secret_sha256: Buffer;
+  source: string;
+  allowed_meters: Generated<string[]>;
+  expires_at: Date | null;
+  revoked_at: Date | null;
+  revoked_by: string | null;
+  revoke_reason: string | null;
+  last_used_at: Date | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface ContractUsageLineTable {
+  id: Generated<string>;
+  tenant_id: string;
+  contract_id: string;
+  item_id: string;
+  included_quantity: Generated<string>;
+  unit_price: string | null;
+  discount_percent: string | null;
+  minimum_charge: string | null;
+  start_date: string;
+  end_date: string | null;
+  note: Generated<string>;
+  billed_through: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface UsageRecordTable {
+  id: Generated<string>;
+  tenant_id: string;
+  api_client_id: string | null;
+  source: string;
+  event_id: string;
+  payload_sha256: Buffer;
+  kind: 'event' | 'snapshot';
+  state: 'accepted' | 'quarantined' | 'rejected';
+  error_code: string | null;
+  error_message: string | null;
+  account_code: string | null;
+  meter_code: string | null;
+  unit: string | null;
+  reverses_event_id: string | null;
+  billing_account_id: string | null;
+  meter_id: string | null;
+  item_id: string | null;
+  occurred_at: Date | null;
+  usage_day: string | null;
+  quantity: string | null;
+  dimensions: JsonWithDefault;
+  external_reference: string | null;
+  reverses_record_id: string | null;
+  received_at: Generated<Date>;
+  reviewed_by: string | null;
+  reviewed_at: Date | null;
+  review_reason: string | null;
+  invoice_line_id: string | null;
+  billed_at: Date | null;
+}
+
 export interface DB {
+  meter: MeterTable;
+  meter_item: MeterItemTable;
+  api_client: ApiClientTable;
+  contract_usage_line: ContractUsageLineTable;
+  usage_record: UsageRecordTable;
   payment: PaymentTable;
   payment_allocation: PaymentAllocationTable;
   wht_claim: WhtClaimTable;
