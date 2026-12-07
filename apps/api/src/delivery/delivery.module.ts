@@ -10,6 +10,7 @@ import { EmailController } from './email/email.controller.js';
 import { MAIL_TRANSPORT, mailTransportFor } from './email/mail.transport.js';
 import { MerHttpClient } from './mer/mer-http.client.js';
 import { MerMockClient } from './mer/mer-mock.client.js';
+import { MerPaymentReporter } from './mer/mer-payment.reporter.js';
 import { MER_CLIENT, MerService } from './mer/mer.service.js';
 import type { MerClient } from './mer/mer.types.js';
 import { OutboxService } from './outbox/outbox.service.js';
@@ -32,6 +33,7 @@ export function merClientFor(c: AppConfig): MerClient {
     OutboxService,
     DeliveryRouter,
     MerService,
+    MerPaymentReporter,
     EmailSettingsService,
     EmailDeliveryService,
   ],

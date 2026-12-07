@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { MerCallLog, MerCallRecord, MerClient, MerFiscalizationStatus, MerOutboxEntry, MerSendResult } from './mer.types.js';
+import type { MerCallLog, MerCallRecord, MerClient, MerFiscalizationStatus, MerMarkPaid, MerMarkPaidResult, MerOutboxEntry, MerSendResult } from './mer.types.js';
 import { MerRejectedError, MerUnavailableError } from './mer.types.js';
 
 export interface MerCredentials {
@@ -37,6 +37,14 @@ export class MerHttpClient implements MerClient {
   async fiscalizationStatusOutbox(electronicId: number, log?: MerCallLog): Promise<MerFiscalizationStatus[]> {
     const body = { ElectronicId: electronicId, MessageType: 0 };
     return this.post<MerFiscalizationStatus[]>('fiscalizationStatusOutbox', '/api/fiscalization/statusOutbox', body, body, log);
+  }
+
+  /** Reports a payment of an outgoing e-invoice to the Tax Administration through MER. */
+  async markPaid(payment: MerMarkPaid, log?: MerCallLog): Promise<MerMarkPaidResult> {
+    // Field names as in MER's example (camelCase); MER reads the credential fields case-insensitively
+    // in its other fiscalization methods too. Confirm in the demo environment.
+    const body = { ...payment };
+    return this.post<MerMarkPaidResult>('markPaid', '/api/fiscalization/markPaid', body, body, log);
   }
 
   private async post<T>(operation: string, path: string, body: Record<string, unknown>, loggable: Record<string, unknown>, log?: MerCallLog): Promise<T> {

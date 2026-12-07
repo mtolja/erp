@@ -50,6 +50,22 @@ export interface MerFiscalizationStatus {
   messages: MerFiscalizationMessage[];
 }
 
+/** Payment report for an e-invoice MER accepted (POST /api/fiscalization/markPaid, API spec v2.6). */
+export interface MerMarkPaid {
+  electronicId: number;
+  /** yyyy-mm-dd */
+  paymentDate: string;
+  paymentAmount: number;
+  /** T = bank account transfer, O = offsetting, Z = other (spec v2.6 §6.1). */
+  paymentMethod: 'T' | 'O' | 'Z';
+}
+
+export interface MerMarkPaidResult {
+  fiscalizationTimestamp?: string;
+  fiscalizationRequestId?: string;
+  electronicId?: number;
+}
+
 /** One call's outcome, as written to provider_call. */
 export interface MerCallRecord {
   operation: string;
@@ -86,4 +102,5 @@ export interface MerClient {
   send(xml: string, log?: MerCallLog): Promise<MerSendResult>;
   queryOutbox(filter: { ElectronicId?: number; From?: string; To?: string }, log?: MerCallLog): Promise<MerOutboxEntry[]>;
   fiscalizationStatusOutbox(electronicId: number, log?: MerCallLog): Promise<MerFiscalizationStatus[]>;
+  markPaid(payment: MerMarkPaid, log?: MerCallLog): Promise<MerMarkPaidResult>;
 }
