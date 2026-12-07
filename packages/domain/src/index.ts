@@ -6,3 +6,4 @@ export * from './tax/index.js';
 export * from './contracts/index.js';
 export * from './invoicing/index.js';
 export * from './usage/index.js';
+export * from './payables/index.js';

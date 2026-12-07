@@ -66,6 +66,42 @@ export interface MerMarkPaidResult {
   electronicId?: number;
 }
 
+/** A received document in the inbox (POST /apis/v2/queryInbox). */
+export interface MerInboxEntry {
+  ElectronicId: number;
+  DocumentNr: string;
+  DocumentTypeId?: number;
+  DocumentTypeName?: string;
+  StatusId: number;
+  StatusName: string;
+  SenderBusinessNumber?: string;
+  SenderBusinessUnit?: string | null;
+  SenderBusinessName?: string;
+  Updated?: string | null;
+  Sent?: string | null;
+  Delivered?: string | null;
+  Imported?: boolean;
+  Amount?: number;
+}
+
+/**
+ * Rejection of a received e-invoice (POST /api/fiscalization/reject, API spec v2.6 §2.3.3).
+ * Reason types: N = data discrepancy not affecting tax, U = discrepancy affecting tax, O = other.
+ */
+export interface MerReject {
+  electronicId: number;
+  /** yyyy-mm-dd */
+  rejectionDate: string;
+  rejectionReasonType: 'N' | 'U' | 'O';
+  rejectionReasonDescription: string;
+}
+
+export interface MerRejectResult {
+  fiscalizationTimestamp?: string;
+  fiscalizationRequestId?: string;
+  electronicId?: number;
+}
+
 /** One call's outcome, as written to provider_call. */
 export interface MerCallRecord {
   operation: string;
@@ -103,4 +139,9 @@ export interface MerClient {
   queryOutbox(filter: { ElectronicId?: number; From?: string; To?: string }, log?: MerCallLog): Promise<MerOutboxEntry[]>;
   fiscalizationStatusOutbox(electronicId: number, log?: MerCallLog): Promise<MerFiscalizationStatus[]>;
   markPaid(payment: MerMarkPaid, log?: MerCallLog): Promise<MerMarkPaidResult>;
+  /** Received documents; From/To filter by date (yyyy-mm-dd or ISO datetime). */
+  queryInbox(filter: { ElectronicId?: number; StatusId?: number; From?: string; To?: string }, log?: MerCallLog): Promise<MerInboxEntry[]>;
+  /** The received UBL XML of one document. Downloading marks it delivered (status 40) at MER. */
+  receive(electronicId: number, log?: MerCallLog): Promise<string>;
+  reject(rejection: MerReject, log?: MerCallLog): Promise<MerRejectResult>;
 }

@@ -29,7 +29,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   { hr: 'e-Račun', en: 'e-Invoice', items: [{ path: '/mer', hr: 'MER izlaz / ulaz', en: 'MER out / in' }] },
-  { hr: 'Obveze', en: 'Payables', items: [{ path: '/ap', hr: 'Ulazni računi', en: 'Supplier invoices' }] },
+  { hr: 'Obveze', en: 'Payables', items: [
+      { path: '/ap', hr: 'Ulazni računi', en: 'Supplier invoices' },
+      { path: '/suppliers', hr: 'Dobavljači', en: 'Suppliers' },
+    ] },
   { hr: 'Riznica', en: 'Treasury', items: [{ path: '/payments', hr: 'Plaćanja', en: 'Payments' }] },
   { hr: 'Porezi', en: 'Tax', items: [{ path: '/tax', hr: 'Porezi', en: 'Tax' }] },
   {

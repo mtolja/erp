@@ -1,4 +1,4 @@
-import type { MerCallLog, MerClient, MerFiscalizationStatus, MerMarkPaid, MerMarkPaidResult, MerOutboxEntry, MerSendResult } from './mer.types.js';
+import type { MerCallLog, MerClient, MerFiscalizationStatus, MerInboxEntry, MerMarkPaid, MerMarkPaidResult, MerOutboxEntry, MerReject, MerRejectResult, MerSendResult } from './mer.types.js';
 import { MerRejectedError, MerUnavailableError } from './mer.types.js';
 
 interface MockDocument extends MerOutboxEntry {
@@ -18,6 +18,9 @@ export class MerMockClient implements MerClient {
   private failures: ('unavailable' | 'rejected')[] = [];
   /** Tests: payments reported with markPaid. */
   readonly payments: MerMarkPaid[] = [];
+  /** Tests: rejections of received invoices. */
+  readonly rejections: MerReject[] = [];
+  private readonly inbox = new Map<number, MerInboxEntry & { xml: string }>();
 
   /** Tests: make the next call(s) fail the way MER can fail. */
   failNext(...kinds: ('unavailable' | 'rejected')[]): void {
@@ -33,6 +36,39 @@ export class MerMockClient implements MerClient {
   addForeignDocument(documentNr: string, created: Date): void {
     const id = this.nextId++;
     this.docs.set(id, { ElectronicId: id, DocumentNr: documentNr, StatusId: 40, StatusName: 'Delivered', Created: created.toISOString(), year: String(created.getUTCFullYear()) });
+  }
+
+  /** Tests and demo: a supplier sends us an e-invoice. Returns its ElectronicId. */
+  addInboxDocument(xml: string, sender: { oib: string; name: string }, sent = new Date()): number {
+    const id = this.nextId++;
+    const number = /<cbc:ID>([^<]+)<\/cbc:ID>/.exec(xml.slice(xml.indexOf('</cbc:ProfileID>')))?.[1] ?? `DOC-${id}`;
+    this.inbox.set(id, { ElectronicId: id, DocumentNr: number, DocumentTypeId: 1, DocumentTypeName: 'Račun', StatusId: 30, StatusName: 'Sent', SenderBusinessNumber: sender.oib, SenderBusinessName: sender.name, Sent: sent.toISOString(), Updated: sent.toISOString(), Delivered: null, xml });
+    return id;
+  }
+
+  async queryInbox(filter: { ElectronicId?: number; StatusId?: number; From?: string; To?: string }, log?: MerCallLog): Promise<MerInboxEntry[]> {
+    return this.call('queryInbox', filter, log, () =>
+      [...this.inbox.values()]
+        .filter((d) => (!filter.ElectronicId || d.ElectronicId === filter.ElectronicId) && (!filter.StatusId || d.StatusId === filter.StatusId) && (!filter.From || (d.Sent ?? '') >= filter.From) && (!filter.To || (d.Sent ?? '').slice(0, filter.To.length) <= filter.To))
+        .map(({ xml: _x, ...entry }) => entry),
+    );
+  }
+
+  async receive(electronicId: number, log?: MerCallLog): Promise<string> {
+    return this.call('receive', { ElectronicId: electronicId }, log, () => {
+      const d = this.inbox.get(electronicId);
+      if (!d) throw new MerRejectedError(`MER mock: no received document ${electronicId}`, 404, { Message: 'Not found' });
+      Object.assign(d, { StatusId: 40, StatusName: 'Delivered', Delivered: new Date().toISOString() });
+      return d.xml;
+    });
+  }
+
+  async reject(rejection: MerReject, log?: MerCallLog): Promise<MerRejectResult> {
+    return this.call('reject', { ...rejection }, log, () => {
+      if (!this.inbox.has(rejection.electronicId)) throw new MerRejectedError(`MER mock: unknown ElectronicId ${rejection.electronicId}`, 400, { message: 'Document not found' });
+      this.rejections.push(rejection);
+      return { fiscalizationTimestamp: new Date().toISOString(), fiscalizationRequestId: `mock-rej-${this.rejections.length}`, electronicId: rejection.electronicId };
+    });
   }
 
   async send(xml: string, log?: MerCallLog): Promise<MerSendResult> {

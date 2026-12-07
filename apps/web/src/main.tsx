@@ -23,6 +23,9 @@ import { RunPage } from './pages/runs/RunPage';
 import { RunsPage } from './pages/runs/RunsPage';
 import { DeliveryPage } from './pages/delivery/DeliveryPage';
 import { MerPage } from './pages/delivery/MerPage';
+import { SupplierInvoicePage } from './pages/payables/SupplierInvoicePage';
+import { SupplierInvoicesPage } from './pages/payables/SupplierInvoicesPage';
+import { SuppliersPage } from './pages/payables/SuppliersPage';
 import { ReceivablesPage } from './pages/receivables/ReceivablesPage';
 import { UsagePage } from './pages/usage/UsagePage';
 import { EmailSettingsPage } from './pages/settings/EmailSettings';
@@ -45,6 +48,8 @@ const SCREENS: Record<string, JSX.Element> = {
   '/email-settings': <EmailSettingsPage />,
   '/ar': <ReceivablesPage />,
   '/usage': <UsagePage />,
+  '/ap': <SupplierInvoicesPage />,
+  '/suppliers': <SuppliersPage />,
 };
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });
@@ -65,6 +70,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/contracts/:id" element={<ContractPage />} />
               <Route path="/runs/:id" element={<RunPage />} />
               <Route path="/invoices/:id" element={<InvoicePreviewPage />} />
+              <Route path="/ap/:id" element={<SupplierInvoicePage />} />
             </Route>
           </Routes>
         </BrowserRouter>
