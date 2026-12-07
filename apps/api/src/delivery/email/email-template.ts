@@ -6,6 +6,7 @@
 
 /** The placeholders a template may use, with what each one holds. */
 export const TEMPLATE_VARIABLES = {
+  documentName: 'Invoice, Cancellation invoice (storno) or Credit note, in the email language',
   invoiceNumber: 'Invoice number, e.g. 12-1-1',
   invoiceDate: 'Invoice date (dd.mm.yyyy)',
   dueDate: 'Due date (dd.mm.yyyy)',
@@ -30,11 +31,11 @@ export interface EmailText {
  */
 export const DEFAULT_EMAIL_TEMPLATES: Record<'hr' | 'en', EmailText> = {
   hr: {
-    subject: 'Račun {{invoiceNumber}} – {{sellerName}}',
+    subject: '{{documentName}} {{invoiceNumber}} – {{sellerName}}',
     body: [
       'Poštovani,',
       '',
-      'u privitku Vam šaljemo račun {{invoiceNumber}}.',
+      'u privitku Vam šaljemo dokument {{documentName}} {{invoiceNumber}}.',
       '',
       'Datum računa: {{invoiceDate}}',
       'Razdoblje: {{servicePeriod}}',
@@ -47,11 +48,11 @@ export const DEFAULT_EMAIL_TEMPLATES: Record<'hr' | 'en', EmailText> = {
     ].join('\n'),
   },
   en: {
-    subject: 'Invoice {{invoiceNumber}} – {{sellerName}}',
+    subject: '{{documentName}} {{invoiceNumber}} – {{sellerName}}',
     body: [
       'Dear Sir or Madam,',
       '',
-      'Please find attached invoice {{invoiceNumber}}.',
+      'Please find attached: {{documentName}} {{invoiceNumber}}.',
       '',
       'Invoice date: {{invoiceDate}}',
       'Period: {{servicePeriod}}',
@@ -82,4 +83,14 @@ export function renderTemplate(text: string, values: TemplateValues): string {
 /** A header must stay on one line: a newline in a subject would let text add headers. */
 export function renderSubject(text: string, values: TemplateValues): string {
   return renderTemplate(text, values).replace(/[\r\n]+/g, ' ').trim();
+}
+
+/** What the attached document is, for {{documentName}}. */
+export function documentName(documentType: string, language: 'hr' | 'en'): string {
+  const names: Record<string, { hr: string; en: string }> = {
+    invoice: { hr: 'Račun', en: 'Invoice' },
+    storno: { hr: 'Storno računa', en: 'Cancellation invoice' },
+    credit_note: { hr: 'Odobrenje', en: 'Credit note' },
+  };
+  return (names[documentType] ?? names.invoice!)[language];
 }

@@ -13,7 +13,7 @@ import { OutboxWorker, PermanentFailure, type InTransaction, type OutboxJob } fr
 import { BOUNCE_MAILBOX, type BounceMailbox } from './bounce-mailbox.js';
 import { parseBounce, type ParsedBounce } from './bounce-parser.js';
 import { EmailSettingsService } from './email-settings.service.js';
-import { renderSubject, renderTemplate, type TemplateValues } from './email-template.js';
+import { documentName, renderSubject, renderTemplate, type TemplateValues } from './email-template.js';
 import { MAIL_TRANSPORT, MailRejectedError, type MailTransport, type OutgoingMail } from './mail.transport.js';
 
 type Attempt = Selectable<DeliveryAttemptTable>;
@@ -111,7 +111,7 @@ export class EmailDeliveryService implements OnModuleInit {
     const inv = await trx
       .selectFrom('invoice')
       .innerJoin('customer', 'customer.id', 'invoice.customer_id')
-      .select(['invoice.id', 'invoice.status', 'invoice.number', 'invoice.language', 'invoice.invoice_date', 'invoice.due_date', 'invoice.service_period_start', 'invoice.service_period_end', 'invoice.grand_total', 'invoice.currency', 'invoice.payment_reference', 'invoice.payment_reference_model', 'invoice.customer_id', 'customer.legal_name'])
+      .select(['invoice.id', 'invoice.status', 'invoice.document_type', 'invoice.number', 'invoice.language', 'invoice.invoice_date', 'invoice.due_date', 'invoice.service_period_start', 'invoice.service_period_end', 'invoice.grand_total', 'invoice.currency', 'invoice.payment_reference', 'invoice.payment_reference_model', 'invoice.customer_id', 'customer.legal_name'])
       .where('invoice.id', '=', job.aggregateId)
       .executeTakeFirst();
     if (!inv || inv.status !== 'issued') throw new PermanentFailure(`Invoice ${job.aggregateId} is not issued; only issued invoices are emailed`);
@@ -131,6 +131,7 @@ export class EmailDeliveryService implements OnModuleInit {
     const lang = (template.language === 'hr' ? 'hr' : 'en') as DocLanguage;
     const seller = await trx.selectFrom('legal_entity').select('name').executeTakeFirstOrThrow();
     const values: TemplateValues = {
+      documentName: documentName(inv.document_type, lang),
       invoiceNumber: inv.number ?? '',
       invoiceDate: formatDate(inv.invoice_date, lang),
       dueDate: formatDate(inv.due_date, lang),

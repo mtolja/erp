@@ -34,6 +34,10 @@ export interface InvoiceDocument {
   operator?: { oib: string; name: string } | null;
   /** The document this one corrects (storno, credit note), for the UBL billing reference (BG-3). */
   correctionOf?: { number: string; issueDate: string } | null;
+  /** Storno / credit note: why, printed in place of the payment block. */
+  correction?: { number: string; reason: string; scope: 'full' | 'partial' } | null;
+  /** Cancel-and-reissue: the invoice this one replaces. */
+  replaces?: { number: string; reason: string } | null;
   lines: {
     position: number;
     itemCode: string;

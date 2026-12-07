@@ -72,6 +72,7 @@ describe('bounce parser', () => {
 });
 
 const values: TemplateValues = {
+  documentName: 'Račun',
   invoiceNumber: '12-1-1',
   invoiceDate: '30.11.2026.',
   dueDate: '15.12.2026.',

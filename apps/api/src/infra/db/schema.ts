@@ -389,6 +389,10 @@ export interface InvoiceTable {
   snapshot_hash: string | null;
   issued_at: Date | null;
   issued_by: string | null;
+  corrects_invoice_id: string | null;
+  replaces_invoice_id: string | null;
+  correction_reason: string | null;
+  correction_scope: 'full' | 'partial' | null;
 }
 
 export interface InvoiceLineTable {
@@ -422,6 +426,7 @@ export interface InvoiceLineTable {
   exemption_code: string | null;
   tax_decision: Json;
   kpd_code: string | null;
+  corrects_line_id: string | null;
 }
 
 export interface NumberingConfigTable {

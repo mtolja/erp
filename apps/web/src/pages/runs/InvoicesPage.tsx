@@ -6,6 +6,7 @@ import { ErrorNote } from '../../components/ErrorNote';
 import { inputStyle } from '../../components/Field';
 import { formatDecimal } from '../../components/format';
 import { useI18n } from '../../i18n/i18n';
+import { documentTypeText } from './CorrectionsPanel';
 import { kindText, type IssuedInvoice } from './types';
 
 /** Issued invoices, newest first. Delivery, MER and payment states are added by their modules. */
@@ -24,7 +25,7 @@ export function InvoicesPage() {
           <tbody>
             {q.data?.map((i) => (
               <tr key={i.id}>
-                <td><Link to={`/invoices/${i.id}`}>{i.number}</Link></td><td>{i.invoiceDate}</td><td><Link to={`/customers/${i.customerId}`}>{i.customerName}</Link></td>
+                <td><Link to={`/invoices/${i.id}`}>{i.number}</Link>{i.documentType !== 'invoice' && <> <span className="pill warn">{documentTypeText(i.documentType, L)}</span></>}</td><td>{i.invoiceDate}</td><td><Link to={`/customers/${i.customerId}`}>{i.customerName}</Link></td>
                 <td>{kindText(i.kind, L)}</td><td><code>{i.paymentReference}</code></td><td>{i.dueDate}</td><td className="r">{formatDecimal(i.grandTotal, lang)} {i.currency}</td>
               </tr>
             ))}
