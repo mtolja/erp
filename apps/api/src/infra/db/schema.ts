@@ -1,0 +1,114 @@
+import type { ColumnType, Generated } from 'kysely';
+
+/** Hand-maintained Kysely table types. Keep in step with migrations/*.sql. */
+
+type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
+/** JSONB: read as an object, written as a JSON string (JSON.stringify). */
+type Json = ColumnType<Record<string, unknown>, string, string>;
+type JsonWithDefault = ColumnType<Record<string, unknown>, string | undefined, string>;
+type NullableJson = ColumnType<Record<string, unknown> | null, string | null, string | null>;
+
+export interface TenantTable {
+  id: Generated<string>;
+  name: string;
+  created_at: Generated<Date>;
+}
+
+export interface LegalEntityTable {
+  id: Generated<string>;
+  tenant_id: string;
+  name: string;
+  oib: string;
+  vat_id: string;
+  street: string;
+  postal_code: string;
+  city: string;
+  country: string;
+  default_currency: Generated<string>;
+  email: string | null;
+  phone: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface RoleTable {
+  code: string;
+  name_hr: string;
+  name_en: string;
+  requires_mfa: boolean;
+}
+
+export interface AppUserTable {
+  id: Generated<string>;
+  tenant_id: string;
+  entra_oid: string | null;
+  email: string;
+  display_name: string;
+  status: Generated<'active' | 'disabled'>;
+  is_break_glass: Generated<boolean>;
+  last_login_at: Timestamp | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface EntraGroupRoleTable {
+  tenant_id: string;
+  group_id: string;
+  role_code: string;
+  group_name: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface UserRoleTable {
+  tenant_id: string;
+  user_id: string;
+  role_code: string;
+}
+
+export interface AuditEventTable {
+  id: Generated<string>;
+  tenant_id: string;
+  seq: Generated<string>;
+  occurred_at: Generated<Date>;
+  actor_type: 'user' | 'system' | 'api_client';
+  actor_id: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  before: NullableJson;
+  after: NullableJson;
+  metadata: JsonWithDefault;
+  correlation_id: string | null;
+  prev_hash: Generated<Buffer>;
+  hash: Generated<Buffer>;
+}
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface ApprovalRequestTable {
+  id: Generated<string>;
+  tenant_id: string;
+  kind: string;
+  entity_type: string;
+  entity_id: string | null;
+  payload: Json;
+  current_value: NullableJson;
+  reason: string;
+  status: Generated<ApprovalStatus>;
+  requested_by: string;
+  requested_at: Generated<Date>;
+  decided_by: string | null;
+  decided_at: Timestamp | null;
+  decision_note: string | null;
+}
+
+export interface DB {
+  tenant: TenantTable;
+  legal_entity: LegalEntityTable;
+  role: RoleTable;
+  app_user: AppUserTable;
+  entra_group_role: EntraGroupRoleTable;
+  user_role: UserRoleTable;
+  audit_event: AuditEventTable;
+  approval_request: ApprovalRequestTable;
+}

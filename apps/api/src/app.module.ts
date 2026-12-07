@@ -2,10 +2,16 @@ import { Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { ConfigModule } from './infra/config/config.module.js';
 import { HealthController } from './health/health.controller.js';
+import { DbModule } from './infra/db/db.module.js';
+import { AuditModule } from './audit/audit.module.js';
+import { ApprovalsModule } from './approvals/approvals.module.js';
 
 @Module({
   imports: [
     ConfigModule,
+    DbModule,
+    AuditModule,
+    ApprovalsModule,
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.LOG_LEVEL ?? 'info',
