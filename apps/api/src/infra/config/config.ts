@@ -21,6 +21,11 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /** Check EU VAT IDs in the European Commission's VIES service (off for offline development). */
+  VIES_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   /** 32 random bytes, base64. Encrypts secrets stored in the database. */
   SECRETS_KEY: z.string().optional(),
 });

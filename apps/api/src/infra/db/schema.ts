@@ -192,7 +192,82 @@ export interface KpdMappingTable {
   created_at: Generated<Date>;
 }
 
+export interface SellerBankAccountTable {
+  id: Generated<string>;
+  tenant_id: string;
+  legal_entity_id: string;
+  bank: 'PBZ' | 'ERSTE';
+  iban: string;
+  bic: string;
+  currency: Generated<string>;
+  label: string;
+  status: Generated<'active' | 'inactive'>;
+  approval_id: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface CustomerTable {
+  id: Generated<string>;
+  tenant_id: string;
+  number: string;
+  legal_name: string;
+  customer_type: Generated<'business' | 'consumer'>;
+  country: string;
+  oib: string | null;
+  vat_id: string | null;
+  tax_id: string | null;
+  street: string;
+  postal_code: string;
+  city: string;
+  language: string;
+  currency: Generated<string>;
+  payment_terms_days: Generated<number>;
+  delivery_route: 'mer' | 'email' | 'post';
+  receiving_bank_account_id: string | null;
+  split_profile: Generated<'combined' | 'wht_split'>;
+  split_profile_from: string | null;
+  vies_status: Generated<'not_checked' | 'valid' | 'invalid' | 'unavailable'>;
+  vies_checked_at: Timestamp | null;
+  vies_reference: string | null;
+  vies_name: string | null;
+  status: Generated<'active' | 'blocked'>;
+  notes: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface BillingAccountTable {
+  id: Generated<string>;
+  tenant_id: string;
+  customer_id: string;
+  code: string;
+  name: string;
+  status: Generated<'active' | 'closed'>;
+  created_at: Generated<Date>;
+}
+
+export interface CustomerContactTable {
+  id: Generated<string>;
+  tenant_id: string;
+  customer_id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  receives_invoices: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+
+export interface CustomerNumberCounterTable {
+  tenant_id: string;
+  last_value: Generated<number>;
+}
+
 export interface DB {
+  seller_bank_account: SellerBankAccountTable;
+  customer: CustomerTable;
+  billing_account: BillingAccountTable;
+  customer_contact: CustomerContactTable;
+  customer_number_counter: CustomerNumberCounterTable;
   catalog_item: CatalogItemTable;
   catalog_item_translation: CatalogItemTranslationTable;
   price_version: PriceVersionTable;
