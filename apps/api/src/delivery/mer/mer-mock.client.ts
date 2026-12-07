@@ -1,4 +1,4 @@
-import type { MerCallLog, MerClient, MerFiscalizationStatus, MerOutboxEntry, MerSendResult } from './mer.types.js';
+import type { MerCallLog, MerClient, MerFiscalizationStatus, MerMarkPaid, MerMarkPaidResult, MerOutboxEntry, MerSendResult } from './mer.types.js';
 import { MerRejectedError, MerUnavailableError } from './mer.types.js';
 
 interface MockDocument extends MerOutboxEntry {
@@ -16,6 +16,8 @@ export class MerMockClient implements MerClient {
   private readonly docs = new Map<number, MockDocument>();
   private nextId = 100_001;
   private failures: ('unavailable' | 'rejected')[] = [];
+  /** Tests: payments reported with markPaid. */
+  readonly payments: MerMarkPaid[] = [];
 
   /** Tests: make the next call(s) fail the way MER can fail. */
   failNext(...kinds: ('unavailable' | 'rejected')[]): void {
@@ -67,6 +69,15 @@ export class MerMockClient implements MerClient {
     return this.call('fiscalizationStatusOutbox', { ElectronicId: electronicId }, log, () => {
       if (!this.docs.has(electronicId)) return [];
       return [{ electronicID: electronicId, messages: [{ status: 0, statusDescription: 'Successful', messageType: 0, dateOfFiscalization: new Date().toISOString(), errorCode: 'None' }] }];
+    });
+  }
+
+  async markPaid(payment: MerMarkPaid, log?: MerCallLog): Promise<MerMarkPaidResult> {
+    return this.call('markPaid', { ...payment }, log, () => {
+      if (!this.docs.has(payment.electronicId)) throw new MerRejectedError(`MER mock: unknown ElectronicId ${payment.electronicId}`, 400, { message: 'Document not found' });
+      if (!(payment.paymentAmount > 0)) throw new MerRejectedError('MER mock: payment amount must be positive', 400, { message: 'Invalid amount' });
+      this.payments.push(payment);
+      return { fiscalizationTimestamp: new Date().toISOString(), fiscalizationRequestId: `mock-${this.payments.length}`, electronicId: payment.electronicId };
     });
   }
 

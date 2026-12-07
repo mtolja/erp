@@ -11,6 +11,7 @@ import { formatDecimal } from '../../components/format';
 import { LAYOUTS } from '../settings/TemplateSettings';
 import { useI18n } from '../../i18n/i18n';
 import { CorrectionsPanel } from './CorrectionsPanel';
+import { SettlementPanel } from '../receivables/SettlementPanel';
 import { kindText, type InvoiceDetail } from './types';
 
 /** One invoice: every line with its working, tax decision and KPD; lines are generated and locked. */
@@ -42,6 +43,7 @@ export function InvoicePreviewPage() {
           {L('Izdano', 'Issued')} {inv.issuedAt && new Date(inv.issuedAt).toLocaleString(lang)} · {L('poziv na broj', 'payment reference')} <strong>{inv.paymentReference?.model} {inv.paymentReference?.reference}</strong> · {L('sadržaj zaključan', 'content locked')} (SHA-256 <code title={inv.snapshotHash ?? ''}>{inv.snapshotHash?.slice(0, 12)}…</code>)
         </div>
       )}
+      {inv.status === 'issued' && inv.documentType === 'invoice' && <SettlementPanel id={inv.id} />}
       {inv.status === 'issued' && <CorrectionsPanel id={inv.id} />}
       {inv.status === 'issued' && <DeliveryPanel id={inv.id} />}
       {inv.status === 'preview' && <div className="note info">{L('Linije su generirane i zaključane. Za ispravak promijenite izvor i ponovno izračunajte obračun.', 'Lines are generated and locked. To fix, change the source and recalculate the run.')}</div>}

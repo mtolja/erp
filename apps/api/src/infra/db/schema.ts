@@ -621,7 +621,75 @@ export interface DeliveryAttemptTable {
   updated_at: Generated<Date>;
 }
 
+export interface PaymentTable {
+  id: Generated<string>;
+  tenant_id: string;
+  customer_id: string | null;
+  received_on: string;
+  amount: string;
+  currency: string;
+  seller_bank_account_id: string;
+  payer_name: string | null;
+  payer_iban: string | null;
+  reference: string | null;
+  note: string | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+  voided_at: Date | null;
+  voided_by: string | null;
+  void_reason: string | null;
+}
+
+export interface PaymentAllocationTable {
+  id: Generated<string>;
+  tenant_id: string;
+  kind: 'payment' | 'write_off';
+  payment_id: string | null;
+  invoice_id: string;
+  amount: string;
+  reason: string | null;
+  approval_id: string | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+  reversed_at: Date | null;
+  reversed_by: string | null;
+  reversal_reason: string | null;
+}
+
+export type WhtClaimStatus = 'claimed' | 'paid' | 'disputed' | 'written_off';
+
+export interface WhtClaimTable {
+  id: Generated<string>;
+  tenant_id: string;
+  invoice_id: string;
+  amount: string;
+  status: Generated<WhtClaimStatus>;
+  note: string | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  resolved_at: Date | null;
+}
+
+export interface MerPaymentReportTable {
+  id: Generated<string>;
+  tenant_id: string;
+  allocation_id: string;
+  invoice_id: string;
+  state: Generated<'queued' | 'reported' | 'failed' | 'not_needed'>;
+  electronic_id: string | null;
+  fiscalization_request_id: string | null;
+  error: string | null;
+  reported_at: Date | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface DB {
+  payment: PaymentTable;
+  payment_allocation: PaymentAllocationTable;
+  wht_claim: WhtClaimTable;
+  mer_payment_report: MerPaymentReportTable;
   email_settings: EmailSettingsTable;
   email_template: EmailTemplateTable;
   delivery_attempt: DeliveryAttemptTable;
