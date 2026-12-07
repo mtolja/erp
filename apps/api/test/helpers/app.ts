@@ -25,15 +25,17 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function createTestApp(tenantId: string, env: Record<string, string> = {}): Promise<TestApp> {
-  const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: APP_URL, TENANT_ID: tenantId, AUTH_DEV_LOGIN: 'true', ENTRA_TENANT_ID: 'dir-1', ...env });
+export async function createTestApp(
+  tenantId: string,
+  env: Record<string, string> = {},
+  /** Replace providers, e.g. [[VIES_CLIENT, fakeVies]]. */
+  overrides: [token: symbol | string | Function, value: unknown][] = [],
+): Promise<TestApp> {
+  const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: APP_URL, TENANT_ID: tenantId, AUTH_DEV_LOGIN: 'true', ENTRA_TENANT_ID: 'dir-1', VIES_ENABLED: 'false', ...env });
   const oidc = new FakeOidc();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(APP_CONFIG)
-    .useValue(config)
-    .overrideProvider(OIDC_CLIENT)
-    .useValue(oidc)
-    .compile();
+  let builder = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(APP_CONFIG).useValue(config).overrideProvider(OIDC_CLIENT).useValue(oidc);
+  for (const [token, value] of overrides) builder = builder.overrideProvider(token).useValue(value);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });
   configureApp(app);
   await app.init();

@@ -14,11 +14,16 @@ import { Placeholder } from './pages/Placeholder';
 import { ApprovalsPage } from './pages/approvals/ApprovalsPage';
 import { CatalogItemPage } from './pages/catalog/CatalogItemPage';
 import { CatalogList } from './pages/catalog/CatalogList';
+import { CustomerList } from './pages/customers/CustomerList';
+import { CustomerPage } from './pages/customers/CustomerPage';
+import { SettingsPage } from './pages/settings/SettingsPage';
 
 /** Screens that exist; the rest of the navigation shows a placeholder until built. */
 const SCREENS: Record<string, JSX.Element> = {
   '/approvals': <ApprovalsPage />,
   '/catalog': <CatalogList />,
+  '/customers': <CustomerList />,
+  '/settings': <SettingsPage />,
 };
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });
@@ -35,6 +40,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route key={i.path} path={i.path} element={SCREENS[i.path] ?? <Placeholder hr={i.hr} en={i.en} />} />
               ))}
               <Route path="/catalog/:id" element={<CatalogItemPage />} />
+              <Route path="/customers/:id" element={<CustomerPage />} />
             </Route>
           </Routes>
         </BrowserRouter>
