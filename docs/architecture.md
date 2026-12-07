@@ -28,7 +28,7 @@ Assumptions made while writing this plan are marked **[Assumption]**. Each one i
 | Backend | NestJS on Node.js 22 LTS | Modules, DI and guards fit a large, role-heavy business app. |
 | Database | PostgreSQL 16 | `numeric`, JSONB snapshots, RLS, row locks for numbering. |
 | Data access | Kysely (typed SQL builder) + plain SQL migrations | SQL stays reviewable; no ORM magic around money or locks. **[Assumption]** |
-| Queues | BullMQ on Redis 7 | Retries with backoff, delayed jobs, rate limits for MER. Redis holds no record of truth; the outbox table does. |
+| Queues | The PostgreSQL outbox table, worked by `erp-worker` (`FOR UPDATE SKIP LOCKED`, leases, retries with backoff, delayed jobs) | *(changed in PR 13)* One place to look when something did not go out, one less service to install, back up and harden. At a few thousand documents a month this is far below what PostgreSQL handles. Redis/BullMQ can be added later if volume ever needs it. |
 | Frontend | React 19 + TypeScript + Vite, TanStack Query, React Router | Screens follow the approved clickable mockups. |
 | i18n | Resource bundles (HR, EN) shared by UI, PDF and email | New language packs without code changes (acceptance 14). |
 | PDF | `pdfmake` (pure JavaScript, embedded Noto Sans with Croatian diacritics) for the Phase 1 fixed layouts | No headless browser to install and confine under SELinux. Phase 2 HTML templates will need Chromium; decide then. **[Assumption]** |
@@ -127,7 +127,7 @@ Every table below has `tenant_id`, and RLS restricts it. Amounts are `numeric(19
 
 ## 7. Deployment
 
-Rocky Linux 9 **[Assumption: default distribution]**, SELinux enforcing, firewalld, no containers. Ansible roles: `base` (CIS hardening, chrony, auditd, dnf-automatic, SSH), `postgresql` (PGDG packages, TLS, WAL archiving, base backups), `redis` (TLS, ACL), `nodejs` (NodeSource or AppStream module), `erp_app` (release directories, systemd units `erp-api` and `erp-worker` with sandboxing, migrations as a separate tagged step, symlink switch and rollback), `nginx` (TLS reverse proxy, static web build), `openscap` (scan after every run). Inventories: `demo`, `test`, `production`.
+Rocky Linux 9 **[Assumption: default distribution]**, SELinux enforcing, firewalld, no containers. Ansible roles: `base` (CIS hardening, chrony, auditd, dnf-automatic, SSH), `postgresql` (PGDG packages, TLS, WAL archiving, base backups), `nodejs` (NodeSource or AppStream module), `erp_app` (release directories, systemd units `erp-api` and `erp-worker` with sandboxing, migrations as a separate tagged step, symlink switch and rollback), `nginx` (TLS reverse proxy, static web build), `openscap` (scan after every run). Inventories: `demo`, `test`, `production`.
 
 ## 8. Pull request sequence
 

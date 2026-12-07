@@ -28,6 +28,22 @@ const schema = z.object({
     .transform((v) => v === 'true'),
   /** 32 random bytes, base64. Encrypts secrets stored in the database. */
   SECRETS_KEY: z.string().optional(),
+  /**
+   * MER (moj-eRačun) e-invoice intermediary (spec §5.2). `mock` simulates MER locally and is the
+   * default until credentials exist; `demo` uses demo.moj-eracun.hr; `live` the production service.
+   * Credentials come only from the server's environment file, never from the repository.
+   */
+  MER_MODE: z.enum(['mock', 'demo', 'live']).default('mock'),
+  MER_USERNAME: z.string().optional(),
+  MER_PASSWORD: z.string().optional(),
+  /** Our OIB as MER knows it. */
+  MER_COMPANY_ID: z.string().optional(),
+  MER_COMPANY_BU: z.string().optional(),
+  /** Issued by MER for this software. */
+  MER_SOFTWARE_ID: z.string().optional(),
+  MER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
+  /** How often the worker looks for due outbox work, in milliseconds. */
+  WORKER_POLL_MS: z.coerce.number().int().min(200).max(60_000).default(2000),
 });
 
 export type AppConfig = z.infer<typeof schema>;
@@ -46,6 +62,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (!c.SECRETS_KEY) throw new Error('Invalid configuration: SECRETS_KEY is required in production');
     if (!c.TENANT_ID) throw new Error('Invalid configuration: TENANT_ID is required in production');
     if (!c.APP_BASE_URL.startsWith('https://')) throw new Error('Invalid configuration: APP_BASE_URL must use https in production');
+    if (c.MER_MODE === 'mock') throw new Error('Invalid configuration: MER_MODE=mock cannot be used in production; use demo or live');
+  }
+  if (c.MER_MODE !== 'mock') {
+    const missing = (['MER_USERNAME', 'MER_PASSWORD', 'MER_COMPANY_ID', 'MER_SOFTWARE_ID'] as const).filter((k) => !c[k]);
+    if (missing.length) throw new Error(`Invalid configuration: MER_MODE=${c.MER_MODE} needs ${missing.join(', ')}`);
   }
   return c;
 }
